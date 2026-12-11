@@ -20,6 +20,11 @@ import (
 // and emits nothing (goroutine fan-out and result collection only), while
 // with-signal-movement circulates one signal per component through a self-loop.
 // The difference between them is the price of the signal-movement path.
+//
+// idle is one with-signal-movement component among size-1 idle ones with four
+// inputs each: what the readiness check, livelock count and drain cost for
+// components that have nothing to do. Its cycles/s should not fall with size
+// faster than the component walk itself.
 
 // cyclesPerRun is how many activation cycles each fm.Run(context.Background()) executes. Large enough to
 // amortize per-Run setup so the measured rate reflects steady-state per-cycle overhead.
@@ -41,6 +46,7 @@ type activationKind int
 const (
 	activationSchedulingOnly activationKind = iota
 	activationSignalMovement
+	activationIdle
 )
 
 // buildThroughputMesh builds a mesh of `size` components that all activate every cycle
@@ -60,6 +66,16 @@ func buildThroughputMesh(b *testing.B, size int, kind activationKind) *FMesh {
 	for i := range size {
 		name := "c" + strconv.Itoa(i)
 		switch kind {
+		case activationIdle:
+			if i > 0 {
+				c, err := component.New(name,
+					component.WithInputs("in", "in1", "in2", "in3"),
+					component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
+				require.NoError(b, err)
+				components[i] = c
+				continue
+			}
+			fallthrough
 		case activationSchedulingOnly:
 			c, err := component.New(name,
 				component.WithInputs("in"),
@@ -82,10 +98,10 @@ func buildThroughputMesh(b *testing.B, size int, kind activationKind) *FMesh {
 	}
 	require.NoError(b, fm.AddComponents(components...))
 
-	if kind == activationSignalMovement {
-		// Self-loop: each output feeds its own input so a signal circulates forever.
-		for _, c := range components {
-			require.NoError(b, c.OutputByName("out").PipeTo(c.InputByName("in")))
+	// Self-loop: each output feeds its own input so a signal circulates forever.
+	for _, c := range components {
+		if out := c.OutputByName("out"); out != nil {
+			require.NoError(b, out.PipeTo(c.InputByName("in")))
 		}
 	}
 
@@ -107,10 +123,16 @@ func benchmarkThroughput(b *testing.B, size int, kind activationKind) {
 	b.Helper()
 	fm := buildThroughputMesh(b, size, kind)
 
+	// Only the looping component of an idle mesh gets a signal.
+	primed := size
+	if kind == activationIdle {
+		primed = 1
+	}
+
 	var totalCycles int
 	b.ReportAllocs()
 	for b.Loop() {
-		primeInputs(b, fm, size)
+		primeInputs(b, fm, primed)
 		ri, err := fm.Run(context.Background())
 		// Hitting the cycle limit is the expected, normal stop for a sustained mesh.
 		if err != nil && !errors.Is(err, ErrReachedMaxAllowedCycles) {
@@ -121,7 +143,7 @@ func benchmarkThroughput(b *testing.B, size int, kind activationKind) {
 
 	secs := b.Elapsed().Seconds()
 	b.ReportMetric(float64(totalCycles)/secs, "cycles/s")
-	b.ReportMetric(float64(totalCycles*size)/secs, "activations/s")
+	b.ReportMetric(float64(totalCycles*primed)/secs, "activations/s")
 }
 
 // BenchmarkMeshCyclesPerSecond reports how fast the run loop ticks, with and
@@ -133,6 +155,7 @@ func BenchmarkMeshCyclesPerSecond(b *testing.B) {
 	}{
 		{"scheduling-only", activationSchedulingOnly},
 		{"with-signal-movement", activationSignalMovement},
+		{"idle", activationIdle},
 	}
 
 	for _, k := range kinds {

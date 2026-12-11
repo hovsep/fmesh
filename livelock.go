@@ -39,9 +39,7 @@ func (d *livelockDetector) takeBaseline() {
 func (d *livelockDetector) countPendingSignals() int {
 	total := 0
 	for c := range d.components.All() {
-		for p := range c.Inputs().All() {
-			total += p.Signals().Len()
-		}
+		total += c.Inputs().SignalsCount()
 	}
 	return total
 }
