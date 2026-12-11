@@ -1,12 +1,13 @@
 # Downstream consumers
 
 F-Mesh is a library, and its callers live outside this repo. **"No caller in this repo" is not
-evidence that a public symbol is unused.** Two sibling repos use the public API:
+evidence that a public symbol is unused.** Three sibling repos use the public API:
 
 | Repo | Contents |
 |---|---|
 | [`hovsep/fmesh-examples`](https://github.com/hovsep/fmesh-examples) | Every documented example. One Go module (`basics/`, `patterns/`, `simulation/`, `graphics/`, `internal/`). Its `internal/` package imports `fmesh-export/dot`. |
 | [`hovsep/fmesh-export`](https://github.com/hovsep/fmesh-export) | The exporters documented in wiki `701.-Export`. One Go module: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`. |
+| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `plugins/profiler`, `plugins/autowire` (moved out of fmesh). Each pins a released fmesh in its own `go.mod`. |
 
 ## Before deleting any exported symbol
 
@@ -31,8 +32,8 @@ predicted this better than reference counts:
 
 Run this before proposing any public API removal, and again before finishing.
 
-Both repos are usually checked out next to this one (`../fmesh-export`, `../fmesh-examples`);
-clone them if not. Neither has a `replace`. Add one for the check and drop it after — it must not
+The repos are usually checked out next to this one (`../fmesh-export`, `../fmesh-examples`,
+`../fmesh-hub`); clone them if not. None has a `replace`. Add one for the check and drop it after — it must not
 be committed.
 
 ```bash
@@ -49,6 +50,18 @@ go build -gcflags=-e ./... && go vet ./...
 
 # 3. Afterwards, in both
 go mod edit -dropreplace github.com/hovsep/fmesh -dropreplace github.com/hovsep/fmesh-export
+```
+
+fmesh-hub has one module per directory and a `go.work` that does not list fmesh. Check every module
+the same way, with `GOWORK=off` so each one builds from its own `go.mod`:
+
+```bash
+cd ../fmesh-hub
+for m in $(git ls-files -- '*/go.mod' | xargs -n1 dirname); do
+  (cd $m && go mod edit -replace github.com/hovsep/fmesh=$OLDPWD/../fmesh \
+    && GOWORK=off go build -gcflags=-e ./... && GOWORK=off go vet ./... \
+    ; go mod edit -dropreplace github.com/hovsep/fmesh)
+done
 ```
 
 Do not skip these three:

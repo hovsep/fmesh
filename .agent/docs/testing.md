@@ -40,14 +40,14 @@ A method used only by its own unit test is not dead. The library's callers are i
 
 - `Example` in `example_test.go` is the README quick start and runs in CI. Keep the two in sync —
   change one, change the other.
-- `docs_test.go` scans the ```go blocks in `README.md`, `CONTRIBUTING.md`, `docs/wiki/*.md` and the
-  plugin READMEs (`plugin/README.md`, `plugin/*/README.md`):
+- `docs_test.go` scans the ```go blocks in `README.md`, `CONTRIBUTING.md` and `docs/wiki/*.md`:
   - `TestDocs_ReferenceOnlyExistingAPI` — every qualified reference (`component.X`, `signal.X`, …)
     names a real exported symbol or method. Also scans `CHANGELOG.md`.
   - `TestDocs_NoRemovedMethodNames` — rejects a denylist of removed method names, which catches
     calls on a variable (`c.Meta().AddLabel(...)`). Also scans Go source comments.
   - `TestDocs_MethodCallsExistSomewhere` — every `.SomeExported(` call names a method or function
-    defined in this module, or is on a small allowlist of external names (stdlib, fmesh-export).
+    defined in this module, or is on a small allowlist of external names (stdlib, fmesh-export,
+    fmesh-hub).
 - Not checked: compilation (snippets are fragments with elisions), argument counts, and prose
   outside Go blocks. Method names count as valid for a package qualifier, because docs shadow
   package names with variables (`port.Signals()` on a `*Port` named `port`).

@@ -12,7 +12,7 @@
 //   - TestDocs_MethodCallsExistSomewhere — the positive version of the same idea:
 //     every `.SomeExported(` call in a fenced Go block must name a method or
 //     function defined somewhere in this module, or sit on a small allowlist of
-//     external names (stdlib, fmesh-export) that snippets legitimately use.
+//     external names (stdlib, fmesh-export, fmesh-hub) that snippets legitimately use.
 //     The denylist test stays because it also scans Go source comments.
 //
 // Deliberately not checked: argument counts, and prose outside Go blocks — the
@@ -41,13 +41,11 @@ var docPackages = map[string]string{
 	"signal":    "signal",
 	"meta":      "meta",
 	"cycle":     "cycle",
-	"profiler":  "plugin/profiler",
-	"autowire":  "plugin/autowire",
 }
 
 var (
 	goBlockRe   = regexp.MustCompile("(?s)```go\n(.*?)\n```")
-	qualifiedRe = regexp.MustCompile(`\b(fmesh|component|port|signal|meta|cycle|profiler|autowire)\.([A-Z]\w*)`)
+	qualifiedRe = regexp.MustCompile(`\b(fmesh|component|port|signal|meta|cycle)\.([A-Z]\w*)`)
 	lineComment = regexp.MustCompile(`//.*`)
 )
 
@@ -108,10 +106,6 @@ func TestDocs_ReferenceOnlyExistingAPI(t *testing.T) {
 	files, err := filepath.Glob("docs/wiki/*.md")
 	require.NoError(t, err)
 	files = append(files, "README.md", "CHANGELOG.md", "CONTRIBUTING.md")
-	pluginReadmes, err := filepath.Glob("plugin/*/README.md")
-	require.NoError(t, err)
-	files = append(files, pluginReadmes...)
-	files = append(files, "plugin/README.md")
 
 	type reference struct {
 		file, qualifier, symbol string
@@ -213,10 +207,6 @@ func TestDocs_NoRemovedMethodNames(t *testing.T) {
 	files, err := filepath.Glob("docs/wiki/*.md")
 	require.NoError(t, err)
 	files = append(files, "README.md", "CONTRIBUTING.md")
-	pluginReadmes, err := filepath.Glob("plugin/*/README.md")
-	require.NoError(t, err)
-	files = append(files, pluginReadmes...)
-	files = append(files, "plugin/README.md")
 
 	// Go sources too. A removed method cannot appear in compiling code, so any
 	// hit here is necessarily a comment — which is exactly where one survived
@@ -315,6 +305,8 @@ var docsExternalNames = map[string]bool{
 	"ExportCycles": true, "WithCycles": true,
 	// the exporters and their export.Exporter interface live in fmesh-export (701)
 	"Export": true, "ExportCycle": true,
+	// the profiler and autowire plugins live in fmesh-hub; the wiki shows their entry points (502)
+	"Report": true, "Broadcast": true, "BroadcastAs": true, "Prefixed": true,
 	// placeholder interface in a teaching snippet (sink.Publish, 602)
 	"Publish": true,
 }
@@ -332,10 +324,6 @@ func TestDocs_MethodCallsExistSomewhere(t *testing.T) {
 	// CHANGELOG.md is deliberately absent: its fenced blocks show removed API as
 	// "before" migration examples.
 	files = append(files, "README.md", "CONTRIBUTING.md")
-	pluginReadmes, err := filepath.Glob("plugin/*/README.md")
-	require.NoError(t, err)
-	files = append(files, pluginReadmes...)
-	files = append(files, "plugin/README.md")
 
 	var unknown []string
 	seen := make(map[string]bool)

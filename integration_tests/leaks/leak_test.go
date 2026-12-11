@@ -10,9 +10,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"runtime/pprof"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,7 +24,7 @@ import (
 	"github.com/hovsep/fmesh"
 	"github.com/hovsep/fmesh/component"
 	"github.com/hovsep/fmesh/internal/testutil"
-	"github.com/hovsep/fmesh/plugin/profiler"
+	"github.com/hovsep/fmesh/port"
 	"github.com/hovsep/fmesh/signal"
 )
 
@@ -153,10 +155,11 @@ func TestRun_LeavesNoGoroutinesBehind(t *testing.T) {
 			_, err := fm.Run(context.Background())
 			return err
 		}},
-		{"profiled mesh", func(t *testing.T) error {
-			fm := loopingMesh(t, nil, fmesh.WithCyclesLimit(5),
-				fmesh.WithPlugins(profiler.New(profiler.ModeAll)))
+		{"mesh with a hook plugin", func(t *testing.T) error {
+			plugin := &hookPlugin{}
+			fm := loopingMesh(t, nil, fmesh.WithCyclesLimit(5), fmesh.WithPlugins(plugin))
 			_, err := fm.Run(context.Background())
+			assert.Len(t, plugin.fired(), 7, "every kind of hook the plugin registered must have fired")
 			return err
 		}},
 	}
@@ -168,4 +171,49 @@ func TestRun_LeavesNoGoroutinesBehind(t *testing.T) {
 			assert.Zero(t, leakedGoroutines(t), "a finished run must not leave goroutines behind")
 		})
 	}
+}
+
+// hookPlugin hooks into every level a mesh plugin reaches: the run, each cycle,
+// each activation and each delivery over a pipe, the way a profiler does. It stands in for a real plugin,
+// which fmesh cannot import: the plugins live in fmesh-hub, which imports fmesh.
+type hookPlugin struct {
+	mu     sync.Mutex
+	events map[string]int
+}
+
+func (p *hookPlugin) Name() string { return "hook-plugin" }
+
+// fired returns how many times each kind of hook ran.
+func (p *hookPlugin) fired() map[string]int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return maps.Clone(p.events)
+}
+
+func (p *hookPlugin) Init(fm *fmesh.FMesh) error {
+	p.events = make(map[string]int)
+	count := func(kind string) {
+		p.mu.Lock()
+		p.events[kind]++
+		p.mu.Unlock()
+	}
+	fm.SetupHooks(func(h *fmesh.Hooks) {
+		h.BeforeRun(func(context.Context, *fmesh.FMesh) error { count("BeforeRun"); return nil })
+		h.AfterRun(func(context.Context, *fmesh.FMesh) error { count("AfterRun"); return nil })
+		h.BeforeCycle(func(context.Context, *fmesh.CycleContext) error { count("BeforeCycle"); return nil })
+		h.AfterCycle(func(context.Context, *fmesh.CycleContext) error { count("AfterCycle"); return nil })
+		h.OnComponentAdded(func(_ context.Context, added *fmesh.ComponentAddedContext) error {
+			added.Component.SetupHooks(func(ch *component.Hooks) {
+				ch.BeforeActivation(func(context.Context, *component.Component) error { count("BeforeActivation"); return nil })
+				ch.AfterActivation(func(context.Context, *component.ActivationContext) error { count("AfterActivation"); return nil })
+			})
+			for out := range added.Component.Outputs().All() {
+				out.SetupHooks(func(ph *port.Hooks) {
+					ph.OnSignalsDelivered(func(context.Context, *port.SignalsDeliveredContext) error { count("OnSignalsDelivered"); return nil })
+				})
+			}
+			return nil
+		})
+	})
+	return nil
 }

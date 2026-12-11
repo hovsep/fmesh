@@ -1,8 +1,7 @@
 # Hooks & plugins — extension points
 
 Source: `hooks.go`, `component/hooks.go`, `component/activation.go`, `port/hooks.go`,
-`internal/hook/hook_group.go`, `plugin.go`, `component/plugin.go`, `internal/plugin/registry.go`,
-`plugin/`.
+`internal/hook/hook_group.go`, `plugin.go`, `component/plugin.go`, `internal/plugin/registry.go`.
 
 ## The hook primitive
 
@@ -139,12 +138,14 @@ assertion plugins. Two consequences:
   clock readings *outside* the plugin's own lock — timing inside the critical section charges each
   component for everyone else's contention.
 
-## Bundled plugins (`plugin/`)
+## Ready-made plugins (fmesh-hub)
 
-Mesh-level plugins built on the pattern above. Each is its own package (`plugin` itself holds only a
-doc comment). They import `fmesh`, so `fmesh` can never import them.
+Mesh-level plugins built on the pattern above live in
+[fmesh-hub](https://github.com/hovsep/fmesh-hub) under `plugins/<name>/`, each its own module. They
+import `fmesh`, so `fmesh` can never import them: fmesh's own tests use a small test plugin instead
+(`integration_tests/leaks`).
 
 | Plugin | What it does |
 |---|---|
-| `plugin/autowire` — `autowire.Prefixed(prefix)` / `Broadcast(name)` / `BroadcastAs(out, in)` / `&autowire.Plugin{InputNameFor: ...}` | Pipes ports by naming convention, in both directions on every arrival, so `AddComponents` order does not matter. Each convention is a separate plugin instance with its own `PluginName`. |
-| `plugin/profiler` — `profiler.New(modes...)` | Mesh-centric measurement: run/cycle/activation timing, per-pipe throughput, per-cycle timeline. Every number is mesh-attributable; it measures nothing process-wide. |
+| `plugins/autowire` — `autowire.Prefixed(prefix)` / `Broadcast(name)` / `BroadcastAs(out, in)` / `&autowire.Plugin{InputNameFor: ...}` | Pipes ports by naming convention, in both directions on every arrival, so `AddComponents` order does not matter. Each convention is a separate plugin instance with its own `PluginName`. |
+| `plugins/profiler` — `profiler.New(modes...)` | Mesh-centric measurement: run/cycle/activation timing, per-pipe throughput, per-cycle timeline. Every number is mesh-attributable; it measures nothing process-wide. |
