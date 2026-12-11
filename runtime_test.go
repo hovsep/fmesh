@@ -360,6 +360,40 @@ func Test_MultipleRun(t *testing.T) {
 				assert.Equal(t, 198+i, c.Number())
 			}
 		})
+
+		t.Run("default limit bounds the history of a run with unlimited cycles", func(t *testing.T) {
+			fm := newRepeaterMesh(WithUnlimitedCycles(), WithUnlimitedTime())
+			require.NoError(t, fm.ComponentByName("repeater").InputByName("in").PutSignals(signal.New(4999)))
+			runResult, err := fm.Run(context.Background())
+			require.NoError(t, err)
+
+			// 5000 activated cycles + 1 empty one; numbering is unaffected by eviction.
+			assert.Equal(t, 1000, runResult.Cycles.Len())
+			assert.Equal(t, 5001, runResult.Cycles.Last().Number())
+			assert.Equal(t, 4002, runResult.Cycles.First().Number())
+		})
+
+		t.Run("default limit keeps every cycle of a run on the default cycles limit", func(t *testing.T) {
+			fm := newRepeaterMesh()
+			require.NoError(t, fm.ComponentByName("repeater").InputByName("in").PutSignals(signal.New(5000)))
+			runResult, err := fm.Run(context.Background())
+			require.ErrorIs(t, err, ErrReachedMaxAllowedCycles)
+
+			assert.Equal(t, 1000, runResult.Cycles.Len())
+			assert.Equal(t, 1, runResult.Cycles.First().Number())
+			assert.Equal(t, 1000, runResult.Cycles.Last().Number())
+		})
+
+		t.Run("unlimited history keeps every cycle", func(t *testing.T) {
+			fm := newRepeaterMesh(WithUnlimitedCycles(), WithUnlimitedTime(), WithUnlimitedCyclesHistory())
+			require.NoError(t, fm.ComponentByName("repeater").InputByName("in").PutSignals(signal.New(4999)))
+			runResult, err := fm.Run(context.Background())
+			require.NoError(t, err)
+
+			assert.Equal(t, 5001, runResult.Cycles.Len())
+			assert.Equal(t, 1, runResult.Cycles.First().Number())
+			assert.Equal(t, 5001, runResult.Cycles.Last().Number())
+		})
 	})
 
 	t.Run("the mesh lets go of a run's history once Run returns", func(t *testing.T) {

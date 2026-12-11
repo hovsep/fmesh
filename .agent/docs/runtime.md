@@ -42,7 +42,10 @@ Steps:
 ### Cycle history
 
 `RuntimeInfo.Cycles` holds executed cycles — the main observability surface.
-- By default it keeps every cycle for the whole run and grows without bound (see "Scaling").
+- By default it keeps the last 1000 cycles, the same as the default cycles limit: a run on the
+  default config keeps all of its cycles, and a run with `WithUnlimitedCycles` keeps a sliding
+  window instead of growing for its whole life. `WithUnlimitedCyclesHistory()` keeps every cycle
+  and grows without bound (see "Scaling").
 - `fmesh.WithCyclesHistoryLimit(n)` keeps only the last `n` cycles. The container enforces it
   (`cycle.Group.SetLenLimit`, set in `newRuntimeInfo`): `Add` evicts the oldest, so the run loop
   cannot bypass it.
@@ -234,11 +237,12 @@ complexity classes are what lasts.
   10⁴ sources into one port: 261 → 14.5 ms and 411 → 2.8 MB per run; 10⁵: 0.24 s, 31 MB (4 vCPU
   Xeon, December 2026). Before, 10⁵ took tens of seconds and ~38 GB of allocation.
 - **Long runs are memory-bound, not time-bound.** Per-cycle cost stays flat (~10³–10⁴ cycles/s
-  depending on width). But by default `RuntimeInfo.Cycles` keeps an `ActivationResult` for every
-  component with input in every cycle (~100 B × components × cycles) and frees nothing during
-  `Run`, although the loop only reads `Cycles.Last()`. 100 components × 10⁵ cycles already holds
-  ~1 GiB in a dense mesh. Rule of thumb: keep components × cycles per `Run` under ~10⁸ on 16 GiB, or
-  bound memory with `WithCyclesHistoryLimit`.
+  depending on width). `RuntimeInfo.Cycles` keeps an `ActivationResult` for every component with
+  input in every retained cycle (~100 B × components × cycles), although the loop only reads
+  `Cycles.Last()`. The default history limit of 1000 cycles caps that at ~100 KB per component.
+  With `WithUnlimitedCyclesHistory` nothing is freed during `Run`: 100 components × 10⁵ cycles
+  already holds ~1 GiB in a dense mesh. Rule of thumb there: keep components × cycles per `Run`
+  under ~10⁸ on 16 GiB.
 
 ## Component state
 
