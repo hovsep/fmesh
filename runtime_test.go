@@ -384,6 +384,17 @@ func Test_MultipleRun(t *testing.T) {
 			assert.Equal(t, 1000, runResult.Cycles.Last().Number())
 		})
 
+		t.Run("default limit bounds the history of a run with a cycles limit above it", func(t *testing.T) {
+			fm := newRepeaterMesh(WithCyclesLimit(2000), WithUnlimitedTime())
+			require.NoError(t, fm.ComponentByName("repeater").InputByName("in").PutSignals(signal.New(5000)))
+			runResult, err := fm.Run(context.Background())
+			require.ErrorIs(t, err, ErrReachedMaxAllowedCycles)
+
+			assert.Equal(t, 1000, runResult.Cycles.Len())
+			assert.Equal(t, 1001, runResult.Cycles.First().Number())
+			assert.Equal(t, 2000, runResult.Cycles.Last().Number())
+		})
+
 		t.Run("unlimited history keeps every cycle", func(t *testing.T) {
 			fm := newRepeaterMesh(WithUnlimitedCycles(), WithUnlimitedTime(), WithUnlimitedCyclesHistory())
 			require.NoError(t, fm.ComponentByName("repeater").InputByName("in").PutSignals(signal.New(4999)))
