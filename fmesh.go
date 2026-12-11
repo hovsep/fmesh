@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sync/atomic"
 
 	"github.com/hovsep/fmesh/component"
 	"github.com/hovsep/fmesh/internal/plugin"
@@ -26,6 +27,7 @@ type FMesh struct {
 	hooks       *Hooks
 	plugins     *plugin.Registry[*FMesh]
 	livelock    livelockDetector // per run; reset by cleanUpPreviousRun
+	running     atomic.Bool      // set for the whole of Run; see ErrAlreadyRunning
 
 	// Per-cycle scratch, reused so a cycle does not allocate them: the components
 	// ready to activate, and one result slot per component in name order.
