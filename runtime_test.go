@@ -520,9 +520,10 @@ func Test_RunGuard(t *testing.T) {
 	guardMesh := func(t *testing.T, activate component.ActivationFunc) (fm *FMesh, seed func()) {
 		t.Helper()
 		fm = mustNewFMesh("guarded")
-		c := mustNewComponent("c", component.WithInputs("in"), component.WithActivationFunc(activate))
+		c := mustNewComponent("c", component.WithInputs("in"), component.WithOutputs("out"),
+			component.WithActivationFunc(activate))
 		require.NoError(t, fm.AddComponents(c))
-		return fm, func() { require.NoError(t, c.InputByName("in").PutSignals(signal.New(1))) }
+		return fm, func() { mustPutSignals(c.InputByName("in"), signal.New(1)) }
 	}
 	noop := func(context.Context, *component.Component) error { return nil }
 
@@ -608,6 +609,31 @@ func Test_RunGuard(t *testing.T) {
 
 		_, err := fm.Run(context.Background())
 		require.ErrorIs(t, err, failOnce)
+
+		ri, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 2, ri.Cycles.Len())
+	})
+
+	t.Run("guard is released after clearing outputs fails", func(t *testing.T) {
+		fm, seed := guardMesh(t, noop)
+		out := fm.ComponentByName("c").OutputByName("out")
+		failClear := errors.New("clear failed")
+		failed := false
+		out.SetupHooks(func(h *port.Hooks) {
+			h.OnClear(func(context.Context, *port.ClearContext) error {
+				if !failed {
+					failed = true
+					return failClear
+				}
+				return nil
+			})
+		})
+		mustPutSignals(out, signal.New("left over"))
+		seed()
+
+		_, err := fm.Run(context.Background())
+		require.ErrorIs(t, err, failClear)
 
 		ri, err := fm.Run(context.Background())
 		require.NoError(t, err)
