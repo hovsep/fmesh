@@ -108,15 +108,18 @@ func (fm *FMesh) runStep(ctx context.Context) (bool, error) {
 	var msg Inbound
 	if mustStop {
 		if !fm.canWaitForInbox(stopErr) {
+			fm.logStop(stopErr)
 			return true, stopErr
 		}
-		arrived, err := false, error(nil)
-		if msg, arrived, err = fm.waitForInbox(ctx); err != nil {
+		m, arrived, err := fm.waitForInbox(ctx, stopErr)
+		if err != nil {
 			return true, err
 		}
 		if !arrived {
+			fm.logStop(stopErr)
 			return true, stopErr
 		}
+		msg = m
 	}
 
 	if err := fm.drainComponents(ctx); err != nil {

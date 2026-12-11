@@ -45,7 +45,7 @@ func newInboxMesh(t *testing.T, inbox <-chan Inbound, opts ...Option) (mesh *FMe
 	return fm, &got
 }
 
-func msg(payloads ...any) Inbound {
+func doubleMsg(payloads ...any) Inbound {
 	return Inbound{Component: "double", Port: "in", Signals: signal.NewGroup(payloads...)}
 }
 
@@ -56,9 +56,9 @@ func TestWithInbox_Nil(t *testing.T) {
 
 func TestInbox_BufferedMessagesLandAtOneBoundary(t *testing.T) {
 	inbox := make(chan Inbound, 3)
-	inbox <- msg(1)
-	inbox <- msg(2, 3)
-	inbox <- msg(4)
+	inbox <- doubleMsg(1)
+	inbox <- doubleMsg(2, 3)
+	inbox <- doubleMsg(4)
 	close(inbox)
 
 	fm, got := newInboxMesh(t, inbox)
@@ -101,14 +101,13 @@ func TestInbox_WaitsWhenIdle(t *testing.T) {
 				}()
 
 				for i := 1; i <= 3; i++ {
-					time.Sleep(time.Minute)
-					synctest.Wait()
+					synctest.Wait() // Run is blocked on the inbox
 					select {
 					case err := <-done:
 						t.Fatalf("Run returned while the inbox was open: %v", err)
 					default:
 					}
-					inbox <- msg(i)
+					inbox <- doubleMsg(i)
 					synctest.Wait()
 					assert.Len(t, *got, i, "message %d processed before the next one is sent", i)
 				}
@@ -135,7 +134,7 @@ func TestInbox_WaitingCyclesAreRecorded(t *testing.T) {
 		}()
 
 		synctest.Wait() // Run is waiting on the inbox
-		inbox <- msg(1)
+		inbox <- doubleMsg(1)
 		synctest.Wait()
 		close(inbox)
 		require.NoError(t, <-done)
@@ -205,7 +204,7 @@ func TestInbox_DeliveryFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			inbox := make(chan Inbound, 2)
 			inbox <- tt.msg
-			inbox <- msg(1)
+			inbox <- doubleMsg(1)
 
 			fm, got := newInboxMesh(t, inbox)
 			afterRun := false
@@ -228,7 +227,7 @@ type inboxCtxKey struct{}
 func TestInbox_OnSignalsAddedGetsTheRunContext(t *testing.T) {
 	t.Run("context", func(t *testing.T) {
 		inbox := make(chan Inbound, 1)
-		inbox <- msg(1)
+		inbox <- doubleMsg(1)
 		close(inbox)
 
 		fm, _ := newInboxMesh(t, inbox)
@@ -247,7 +246,7 @@ func TestInbox_OnSignalsAddedGetsTheRunContext(t *testing.T) {
 
 	t.Run("hook failure", func(t *testing.T) {
 		inbox := make(chan Inbound, 1)
-		inbox <- msg(1)
+		inbox <- doubleMsg(1)
 
 		fm, _ := newInboxMesh(t, inbox)
 		in := fm.ComponentByName("double").InputByName("in")
@@ -313,8 +312,12 @@ func TestInbox_LivelockedMeshWaits(t *testing.T) {
 				done <- err
 			}()
 
-			time.Sleep(time.Minute)
 			synctest.Wait()
+			select {
+			case err := <-done:
+				t.Fatalf("Run returned while the inbox was open: %v", err)
+			default:
+			}
 			inbox <- Inbound{Component: "join", Port: "b", Signals: signal.NewGroup("b")}
 			close(inbox)
 
@@ -330,5 +333,130 @@ func TestInbox_LivelockedMeshWaits(t *testing.T) {
 		_, err := fm.Run(context.Background())
 		require.ErrorIs(t, err, ErrLivelockDetected)
 		assert.Empty(t, *got)
+	})
+}
+
+// runAsync starts Run on its own goroutine and returns where its result lands.
+func runAsync(ctx context.Context, fm *FMesh) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := fm.Run(ctx)
+		done <- err
+	}()
+	return done
+}
+
+func TestInbox_MessageSentDuringACycleLandsAtTheNextBoundary(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inbox := make(chan Inbound, 4)
+		started, release := make(chan struct{}), make(chan struct{})
+		var got [][]any
+		gate := mustNewComponent("gate",
+			component.WithInputs("in"),
+			component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+				got = append(got, slices.Collect(this.InputByName("in").Signals().Payloads()))
+				if len(got) == 1 {
+					close(started)
+					<-release
+				}
+				return nil
+			}))
+		fm := mustNewFMesh("gate", WithInbox(inbox), WithUnlimitedTime())
+		require.NoError(t, fm.AddComponents(gate))
+		require.NoError(t, gate.InputByName("in").PutPayloads(1))
+
+		var ri *RuntimeInfo
+		done := make(chan error, 1)
+		go func() {
+			var err error
+			ri, err = fm.Run(context.Background())
+			done <- err
+		}()
+
+		<-started
+		inbox <- Inbound{Component: "gate", Port: "in", Signals: signal.NewGroup(2)}
+		close(inbox)
+		close(release)
+
+		require.NoError(t, <-done)
+		assert.Equal(t, [][]any{{1}, {2}}, got, "the message is not mixed into the running cycle")
+		assert.Equal(t, 3, ri.Cycles.Len())
+	})
+}
+
+func TestInbox_WaitedMessageFailsDelivery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inbox := make(chan Inbound)
+		fm, _ := newInboxMesh(t, inbox)
+		done := runAsync(context.Background(), fm)
+
+		synctest.Wait() // Run is blocked on the inbox
+		inbox <- Inbound{Component: "nope", Port: "in", Signals: signal.NewGroup(1)}
+		require.ErrorIs(t, <-done, ErrInboxDeliveryFailed)
+	})
+}
+
+func TestInbox_LivelockedMeshWaitsAgainAfterAnUnhelpfulMessage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inbox := make(chan Inbound)
+		fm, joined := newJoinMesh(t, inbox)
+		done := runAsync(context.Background(), fm)
+
+		synctest.Wait()
+		inbox <- Inbound{Component: "join", Port: "a", Signals: signal.NewGroup("a2")}
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("Run returned after a message that did not unblock the waiter: %v", err)
+		default:
+		}
+		assert.Empty(t, *joined)
+
+		inbox <- Inbound{Component: "join", Port: "b", Signals: signal.NewGroup("b")}
+		close(inbox)
+		require.NoError(t, <-done)
+		assert.Equal(t, []any{[]any{"a", "b"}}, *joined)
+	})
+}
+
+func TestInbox_Rerun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inbox := make(chan Inbound)
+		fm, got := newInboxMesh(t, inbox)
+
+		// Run 1: canceled while waiting on the open inbox.
+		ctx, cancel := context.WithCancel(context.Background())
+		done := runAsync(ctx, fm)
+		synctest.Wait()
+		cancel()
+		require.ErrorIs(t, <-done, ErrRunCanceled)
+
+		// Run 2: the same open inbox is read again.
+		done = runAsync(context.Background(), fm)
+		synctest.Wait()
+		inbox <- doubleMsg(1)
+		close(inbox)
+		require.NoError(t, <-done)
+		assert.Equal(t, [][]any{{2}}, *got)
+
+		// Run 3: the closed inbox means no waiting at all.
+		ri, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 1, ri.Cycles.Len())
+	})
+}
+
+func TestInbox_WaitsBelowTheCycleLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inbox := make(chan Inbound)
+		// Cycles 1-2 process the seed, cycle 3 is empty and below the limit, so
+		// the mesh waits; the message's first cycle is cycle 4, the limit.
+		fm, _ := newInboxMesh(t, inbox, WithCyclesLimit(4))
+		require.NoError(t, fm.ComponentByName("double").InputByName("in").PutPayloads(1))
+		done := runAsync(context.Background(), fm)
+
+		synctest.Wait()
+		inbox <- doubleMsg(2)
+		require.ErrorIs(t, <-done, ErrReachedMaxAllowedCycles)
 	})
 }

@@ -35,6 +35,13 @@ unless mutation after construction is truly needed. Logger is the one exception:
 `component.WithLogger`/`component.SetLogger` mark the logger custom, and `component.InheritLogger`
 (called by `fmesh.AddComponents`) sets the mesh logger only on components without a custom one.
 
+## `*Context` variants
+
+Seeding methods take no context (`PutSignals`; see CLAUDE.md "Context"). When code must call one
+during a run and pass the run context to its hooks, add a `<Method>Context(ctx, ...)` variant with
+ctx first, as `database/sql` does: `port.PutSignalsContext` (used by the mesh inbox). Add one only
+for a real caller; `PutPayloads` and `PutSignalGroups` have none.
+
 ## Metadata operations
 
 | Type kind | How metadata changes |

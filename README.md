@@ -106,7 +106,7 @@ func main() {
   goroutines, channels or locks.
 - **Discrete time.** Execution runs in cycles, like ticks of a clock. This makes runs easy to reason about.
 - **Deterministic runs.** Same input gives the same output, as long as your activation functions
-  are deterministic.
+  are deterministic. (With an inbox, which messages land in which cycle depends on timing.)
 - **Cancellation and deadlines.** `Run(ctx)` passes the context to every activation function and hook.
 - **Long-running meshes.** `WithInbox` takes a channel that delivers signals into a running mesh
   between cycles. An idle mesh waits for the next message instead of stopping.

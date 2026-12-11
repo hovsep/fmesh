@@ -211,7 +211,13 @@ run and the next run starts from the configured channel again (still closed: no 
   step. Waiting runs no cycle; each idle spell leaves the one empty cycle (or the livelocked
   cycles) that triggered it in the history. The drain is skipped when stopping, as before, so a
   livelocked mesh whose inbox closes leaves its outputs on the output ports exactly as without an
-  inbox.
+  inbox. A drain failure after a message arrived stops the run and drops that message too.
+- **Waiters reach the wait only through livelock detection.** A component returning
+  `ErrWaitKeepingInputs` activates every cycle, so the cycle is never empty. With detection off
+  the mesh busy-spins to the cycle/time limit instead of waiting. A message that does not satisfy
+  the waiter costs `threshold` more cycles before the next wait.
+- **Determinism**: per-boundary batches depend on timing; order within and after a batch follows
+  the usual rules.
 - **Delivery** (`deliver`) resolves `Component`/`Port` by name through `InputByName` (so an output
   port name is "no input port") and puts via `port.PutSignalsContext`, so `OnSignalsAdded` gets
   the run context and a failing hook rolls the port back. Any failure, or a nil `Signals`, stops
