@@ -91,8 +91,9 @@ for _, n := range []int{10, 100, 1_000, 10_000} {
 }
 ```
 
-`BenchmarkGroupBuild` shows this way that building a group by repeated `With` is O(n²) (each `With`
-allocates a new slice). `BenchmarkMeshRun/wide` exercises the per-component scheduling cost at scale.
+`BenchmarkGroupBuild` and `BenchmarkPortPutOneByOne` show this way that building a group by
+repeated `With` is linear: ns/op divided by n stays flat. A curve that bends means appends copy
+the whole group again. `BenchmarkMeshRun/wide` exercises the per-component scheduling cost at scale.
 
 Mesh-scale gotchas:
 
@@ -102,9 +103,8 @@ Mesh-scale gotchas:
 - **Shallow copy is payload-size independent.** Signal CoW copies the interface header, not the
   payload. `BenchmarkGroupPayloadSize` keeps `ns/op` flat as payload grows — a tripwire for an
   accidental deep copy.
-- **Fan-in is quadratic** — see "Scaling characteristics" in [runtime.md](runtime.md).
-  `BenchmarkMeshRun/fan-in` sweeps the curve; it turns linear only if forwarding ever batches
-  appends.
+- **Fan-in must stay linear** — see "Scaling characteristics" in [runtime.md](runtime.md).
+  `BenchmarkMeshRun/fan-in` sweeps one size further than the other topologies (10⁵) to show it.
 - **Long benchmarks accumulate history.** `RuntimeInfo.Cycles` keeps every cycle's results for the
   whole `Run` (~100 B × components × cycles), so `B/op` in sustained-cycle benchmarks includes
   history growth.

@@ -3,6 +3,7 @@ package signal
 import (
 	"iter"
 	"slices"
+	"sync/atomic"
 
 	"github.com/hovsep/fmesh/internal/collection"
 	"github.com/hovsep/fmesh/meta"
@@ -13,11 +14,44 @@ import (
 type signalSlice = collection.Slice[*Signal]
 
 // Group represents an ordered list of signals.
-// Like Signal it is copy-on-write: the embedded slice is never mutated after
-// construction; every mutator builds a new group.
+// Like Signal it is copy-on-write: no slot a group can see is ever written
+// after construction; every mutator builds a new group. Appending (With,
+// WithPayloads, Join) may write past the receiver's length into spare
+// capacity of a shared array, see appendShared.
 type Group struct {
 	signalSlice
-	meta *meta.Meta // nil until metadata is added
+	// ext is nil for most groups. Keeping meta and the append counter behind
+	// one pointer holds Group at 32 bytes.
+	ext *groupExt
+}
+
+// groupExt holds what few groups need. An ext is shared only by groups that
+// view one backing array and came from appendShared, and those carry no
+// metadata, so meta is never shared. Only claimed is written after creation.
+type groupExt struct {
+	meta *meta.Meta
+	// claimed is the length of the backing array prefix some group already
+	// uses. A group may append in place only when it ends exactly there and
+	// moves the counter with a CAS. Zero on an ext that is not appendable: a
+	// non-empty group never matches it, and empty groups never append in place.
+	claimed atomic.Int64
+}
+
+func (g *Group) groupMeta() *meta.Meta {
+	if g.ext == nil {
+		return nil
+	}
+	return g.ext.meta
+}
+
+// withGroupMeta returns g with m as its own metadata. g must be freshly built
+// and not yet visible to anyone, and its ext must be nil: the new ext is not
+// appendable, so no other group ever shares it.
+func (g *Group) withGroupMeta(m *meta.Meta) *Group {
+	if m != nil {
+		g.ext = &groupExt{meta: m}
+	}
+	return g
 }
 
 func newGroupFromSignals(signals []*Signal) *Group {
@@ -48,19 +82,16 @@ func (g *Group) replace(items []*Signal) { collection.SetItems(&g.signalSlice, i
 
 // Meta returns a copy of the group's own metadata. Group is copy-on-write:
 // mutate via WithMeta, which returns a new group — matching Signal.Meta.
-func (g *Group) Meta() *meta.Meta { return g.meta.Clone() }
+func (g *Group) Meta() *meta.Meta { return g.groupMeta().Clone() }
 
 // WithMeta adds or updates one metadata entry on the group itself and returns a new group.
 func (g *Group) WithMeta[T meta.Value](key string, value T) *Group {
-	next := newGroupFromSignals(g.raw())
-	next.meta = g.meta.Clone().Set(key, value)
-	return next
+	return newGroupFromSignals(g.raw()).withGroupMeta(g.groupMeta().Clone().Set(key, value))
 }
 
 // copyGroupMeta copies the group's own metadata into dst.
 func copyGroupMeta(src, dst *Group) *Group {
-	dst.meta = src.meta.Clone()
-	return dst
+	return dst.withGroupMeta(src.groupMeta().Clone())
 }
 
 // WithMetaOnEach returns a new group with the entry set on each signal.
@@ -138,38 +169,82 @@ func (g *Group) Payloads() iter.Seq[any] {
 
 // With returns a new group with the given signals appended. The receiver is never modified.
 // Nil signals are silently skipped.
+//
+// Appending one signal at a time is amortized O(1): see appendShared.
 func (g *Group) With(signals ...*Signal) *Group {
-	newSignals := make([]*Signal, 0, g.Len()+len(signals))
-	newSignals = append(newSignals, g.raw()...)
-	for _, sig := range signals {
-		if sig == nil {
-			continue
-		}
-		newSignals = append(newSignals, sig)
+	if slices.Contains(signals, nil) {
+		signals = slices.DeleteFunc(slices.Clone(signals), func(s *Signal) bool { return s == nil })
 	}
-	return adoptSignals(newSignals)
+	return g.appendShared(signals)
 }
 
 // WithPayloads returns a new group with signals created from the given payloads appended.
 func (g *Group) WithPayloads(payloads ...any) *Group {
-	newSignals := make([]*Signal, g.Len()+len(payloads))
-	copy(newSignals, g.raw())
+	signals := make([]*Signal, len(payloads))
 	for i, p := range payloads {
-		newSignals[g.Len()+i] = New(p)
+		signals[i] = New(p)
 	}
-	return adoptSignals(newSignals)
+	if g.IsEmpty() {
+		return adoptSignals(signals) // already a fresh, exact-size slice
+	}
+	return g.appendShared(signals)
 }
 
 // Join returns a new group containing signals from both groups. A nil other is
 // treated as empty, matching With's treatment of nil signals.
 func (g *Group) Join(other *Group) *Group {
 	if other == nil {
-		return newGroupFromSignals(g.raw())
+		return g.appendShared(nil)
 	}
-	newSignals := make([]*Signal, g.Len()+other.Len())
-	copy(newSignals, g.raw())
-	copy(newSignals[g.Len():], other.raw())
-	return adoptSignals(newSignals)
+	return g.appendShared(other.raw())
+}
+
+// appendShared returns a group of g's signals followed by add, which it does
+// not retain. The receiver is never modified.
+//
+// Copy-on-write by copying the whole slice on every append makes n appends
+// O(n²). Instead, groups built by appending share one backing array with
+// spare capacity and one counter of how much of it is claimed. When g ends
+// exactly at the claimed length (it is the tip) and wins the CAS that moves
+// the counter, add is written into slots no group can see yet. Otherwise, for
+// example on a second append to the same older group, it copies into a new
+// array with doubled capacity, as plain copy-on-write does.
+//
+// Every slot is written once, by the one appender that claimed it, and every
+// group reads only slots below its own length, so no group ever sees a change.
+// Concurrent appends to one group are safe: one wins the CAS, the rest copy.
+// A tip append that is then dropped (a refused port put, an abandoned branch)
+// leaves its signals in the slack, unreadable but kept alive until the array
+// is dropped.
+func (g *Group) appendShared(add []*Signal) *Group {
+	items := g.raw()
+	n := len(items)
+	if len(add) == 0 {
+		// Same slots, no ext: a group without a counter never appends in
+		// place, so sharing the array is safe.
+		return adoptSignals(items)
+	}
+	if n == 0 {
+		// Exact size: most ports hold one batch per cycle, so slack would cost
+		// them memory and nothing else.
+		return newGroupFromSignals(add)
+	}
+	if ext := g.ext; ext != nil && cap(items)-n >= len(add) &&
+		ext.claimed.CompareAndSwap(int64(n), int64(n+len(add))) {
+		next := &Group{ext: ext}
+		next.replace(append(items, add...))
+		return next
+	}
+	// Capping items at n makes Grow copy. It uses append's growth policy for
+	// the slack (about 2x for small arrays, less for large ones, close to
+	// exact for one big batch), with room for at least 4 signals so short
+	// groups do not regrow on every append.
+	grown := append(slices.Grow(items[:n:n], max(len(add), 4-n)), add...)
+	// Only an array with spare capacity needs a counter.
+	next := &Group{ext: &groupExt{}}
+	next.ext.claimed.Store(int64(len(grown)))
+	next.replace(grown)
+	return next
 }
 
 // Filter returns a new group with signals that pass the predicate.

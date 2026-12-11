@@ -19,6 +19,9 @@ import (
 // benchSizes is the standard sweep. See .agent/docs/benchmarking.md.
 var benchSizes = []int{10, 100, 1_000, 10_000}
 
+// fanInSizes goes one step further: fan-in is where a quadratic append would show.
+var fanInSizes = []int{10, 100, 1_000, 10_000, 100_000}
+
 // incrementer is the standard benchmark component: read an int, emit it plus one.
 // Deliberately trivial, so the numbers measure f-mesh rather than user code.
 func incrementer(b *testing.B, name string) *component.Component {
@@ -134,8 +137,9 @@ func seedAll(b *testing.B, fm *FMesh, n int) {
 // topologies: wide (goroutine fan-out), fan-in (per-signal appends into one
 // port), fan-out (pipe forwarding) and pipeline (n cycles of the whole loop).
 //
-// fan-in is the tripwire: its curve is quadratic today and would flatten to
-// linear if pipe forwarding ever batched its appends.
+// fan-in is the tripwire for per-signal appends: every delivery appends to the
+// collector's one input port, so the curve must stay linear (signal.Group.With
+// is amortized O(1)). It sweeps one size further than the rest.
 func BenchmarkMeshRun(b *testing.B) {
 	topologies := []struct {
 		name  string
@@ -143,7 +147,7 @@ func BenchmarkMeshRun(b *testing.B) {
 		build func(*testing.B, int) *FMesh
 	}{
 		{"wide", benchSizes, buildWideMesh},
-		{"fan-in", benchSizes, buildFanInMesh},
+		{"fan-in", fanInSizes, buildFanInMesh},
 		{"fan-out", benchSizes, buildFanOutMesh},
 		{"pipeline", []int{10}, buildPipelineMesh},
 	}

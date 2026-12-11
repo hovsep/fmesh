@@ -32,12 +32,12 @@ func BenchmarkGroupCoWOps(b *testing.B) {
 }
 
 // groupBenchSizes is the size sweep for group scale benchmarks.
-var groupBenchSizes = []int{10, 100, 1_000, 10_000}
+var groupBenchSizes = []int{10, 100, 1_000, 10_000, 100_000}
 
 // BenchmarkGroupBuild measures building a group by repeated With across sizes.
-// With is O(n) per call (it allocates a fresh len+1 slice), so building this way is
-// O(n²) overall — the sweep makes that visible and informs whether a bulk constructor
-// would ever be worth adding.
+// With appends in place at the tip of a shared array (amortized O(1) per call),
+// so ns/op per signal should stay flat across the sweep. A curve that bends
+// means appends started copying the whole slice again.
 func BenchmarkGroupBuild(b *testing.B) {
 	for _, n := range groupBenchSizes {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {

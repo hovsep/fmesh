@@ -165,7 +165,7 @@ func TestGroup_With(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := tt.group.With(tt.args.signals...)
-			assert.Equal(t, tt.want, got)
+			assertSamePayloads(t, tt.want, got)
 		})
 	}
 }
@@ -216,7 +216,7 @@ func TestGroup_WithPayloads(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.group.WithPayloads(tt.args.payloads...))
+			assertSamePayloads(t, tt.want, tt.group.WithPayloads(tt.args.payloads...))
 		})
 	}
 }
@@ -228,18 +228,18 @@ func TestGroup_Join(t *testing.T) {
 		b := NewGroup(3, 4)
 		got := a.Join(b)
 		assert.Equal(t, 4, got.Len())
-		assert.Equal(t, NewGroup(1, 2, 3, 4), got)
+		assertSamePayloads(t, NewGroup(1, 2, 3, 4), got)
 	})
 
 	t.Run("join with empty group", func(t *testing.T) {
 		a := NewGroup(1, 2)
 		got := a.Join(NewGroup())
-		assert.Equal(t, NewGroup(1, 2), got)
+		assertSamePayloads(t, NewGroup(1, 2), got)
 	})
 
 	t.Run("join empty with non-empty", func(t *testing.T) {
 		got := NewGroup().Join(NewGroup(5, 6))
-		assert.Equal(t, NewGroup(5, 6), got)
+		assertSamePayloads(t, NewGroup(5, 6), got)
 	})
 
 	t.Run("receiver unchanged after join", func(t *testing.T) {
@@ -251,7 +251,7 @@ func TestGroup_Join(t *testing.T) {
 	t.Run("join with nil group is treated as empty", func(t *testing.T) {
 		a := NewGroup(1, 2)
 		got := a.Join(nil)
-		assert.Equal(t, NewGroup(1, 2), got)
+		assertSamePayloads(t, NewGroup(1, 2), got)
 	})
 }
 
@@ -333,7 +333,7 @@ func TestGroup_Filter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.group.Filter(tt.args.predicate))
+			assertSamePayloads(t, tt.want, tt.group.Filter(tt.args.predicate))
 		})
 	}
 }
@@ -706,4 +706,12 @@ func TestGroup_FirstPayloadOrDefault(t *testing.T) {
 	assert.Equal(t, 9, NewGroup().FirstPayloadOrDefault(9), "empty group yields the default")
 	assert.Equal(t, 9, NewGroup("seven").FirstPayloadOrDefault(9), "wrong type yields the default")
 	assert.Equal(t, 9, NewGroup(nil).FirstPayloadOrDefault(9), "nil payload yields the default")
+}
+
+// assertSamePayloads compares groups by their payloads in order. Comparing
+// whole Group structs would also compare internal fields such as the append
+// counter, which differ between equal groups built in different ways.
+func assertSamePayloads(t *testing.T, want, got *Group) {
+	t.Helper()
+	assert.Equal(t, slices.Collect(want.Payloads()), slices.Collect(got.Payloads()))
 }
