@@ -2,6 +2,7 @@ package port
 
 import (
 	"slices"
+	"sync/atomic"
 
 	"github.com/hovsep/fmesh/internal/collection"
 	"github.com/hovsep/fmesh/meta"
@@ -17,9 +18,27 @@ type keyedPorts = collection.Keyed[*Port]
 //
 // Every traversal goes in port-name order — map order would leak into flush and
 // Signals() results and break run determinism.
+//
+// A component's input collection keeps signal counters that its ports update
+// on every change, so AnyHasSignals, AllHaveSignals and SignalsCount answer
+// without walking the ports: the run loop asks them of every component in every
+// cycle. Every other collection computes by iteration: outputs (written
+// concurrently by activations, and not polled per cycle), views (ByNames,
+// Filter) and collections built by hand.
 type Collection struct {
 	*keyedPorts
 	meta *meta.Meta
+
+	// Set by SetParentComponent: Add adopts new input ports too.
+	adopting bool
+	// Ports whose counters this collection keeps; counting is set while that is
+	// every port. Kept as a field so a read never touches the port list. Plain
+	// fields: membership must not change while a Run activates components.
+	adopted  int
+	counting bool
+	// Atomic: ports of one collection may be written from different activations.
+	nonEmptyPorts atomic.Int64 // adopted ports holding at least one signal
+	signalsTotal  atomic.Int64 // signals across adopted ports
 }
 
 // NewCollection creates an empty collection.
@@ -56,6 +75,9 @@ func (c *Collection) ByNames(names ...string) *Collection {
 
 // AnyHasSignals returns true if at least one port in collection has signals.
 func (c *Collection) AnyHasSignals() bool {
+	if c.counting {
+		return c.nonEmptyPorts.Load() > 0
+	}
 	return c.Any(func(p *Port) bool {
 		return p.HasSignals()
 	})
@@ -63,14 +85,50 @@ func (c *Collection) AnyHasSignals() bool {
 
 // AllHaveSignals returns true when all ports in the collection have signals.
 func (c *Collection) AllHaveSignals() bool {
+	if c.counting {
+		return c.nonEmptyPorts.Load() == int64(c.adopted)
+	}
 	return c.Every(func(p *Port) bool {
 		return p.HasSignals()
 	})
 }
 
+// SignalsCount returns the number of signals across all ports in the collection.
+func (c *Collection) SignalsCount() int {
+	if c.counting {
+		return int(c.signalsTotal.Load())
+	}
+	total := 0
+	for p := range c.All() {
+		total += p.Signals().Len()
+	}
+	return total
+}
+
+// Add adds ports and returns an error on a name conflict; on error nothing is
+// added. A component's input collection also counts the added ports.
+func (c *Collection) Add(ports ...*Port) error {
+	if err := c.keyedPorts.Add(ports...); err != nil {
+		return err
+	}
+	if c.adopting {
+		for _, p := range ports {
+			c.adopt(p)
+		}
+	}
+	c.recount()
+	return nil
+}
+
 // Remove deletes ports by name and returns the collection.
 func (c *Collection) Remove(names ...string) *Collection {
+	for _, name := range names {
+		if p := c.ByName(name); p != nil && p.owner == c {
+			c.release(p)
+		}
+	}
 	c.keyedPorts.Remove(names...)
+	c.recount()
 	return c
 }
 
@@ -97,9 +155,55 @@ func (c *Collection) Filter(predicate Predicate) *Collection {
 }
 
 // SetParentComponent sets the parent component on all ports in the collection and returns the collection.
+// From then on the collection adopts the input ports it holds or is given, and
+// answers from counters while it has adopted every port (see Collection).
 func (c *Collection) SetParentComponent(comp ParentComponent) *Collection {
+	c.adopting = true
 	for p := range c.All() {
 		p.setParentComponent(comp)
+		c.adopt(p)
 	}
 	return c
+}
+
+// recount sets counting after a membership or adoption change.
+func (c *Collection) recount() {
+	c.counting = c.adopted > 0 && c.adopted == c.Len()
+}
+
+// adopt makes c keep p's counters. A port reports to one collection; the one it
+// is taken from (a port attached to two components) falls back to iteration.
+func (c *Collection) adopt(p *Port) {
+	if p.owner == c || !p.IsInput() {
+		return
+	}
+	if p.owner != nil {
+		p.owner.release(p)
+	}
+	p.owner = c
+	c.adopted++
+	c.recount()
+	c.track(0, p.signals.Len())
+}
+
+// release stops c keeping p's counters.
+func (c *Collection) release(p *Port) {
+	c.track(p.signals.Len(), 0)
+	c.adopted--
+	c.recount()
+	p.owner = nil
+}
+
+// track records a port of c going from before to after signals.
+func (c *Collection) track(before, after int) {
+	if before == after {
+		return
+	}
+	c.signalsTotal.Add(int64(after - before))
+	switch {
+	case before == 0:
+		c.nonEmptyPorts.Add(1)
+	case after == 0:
+		c.nonEmptyPorts.Add(-1)
+	}
 }

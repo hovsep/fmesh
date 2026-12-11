@@ -38,6 +38,9 @@ type Port struct {
 	pipes           *Group // Outbound pipes
 	parentComponent ParentComponent
 	hooks           *Hooks
+	// owner is the collection that keeps signal counters for this port: the
+	// component side that adopted it. Nil for a free port.
+	owner *Collection
 }
 
 // NewInput creates a new input port, applying any provided options.
@@ -119,8 +122,14 @@ func (p *Port) Pipes() *Group {
 	return p.pipes
 }
 
+// setSignals is the only writer of p.signals, so it keeps the owner's counters
+// in step with every put, rollback, clear and flush.
 func (p *Port) setSignals(signalsGroup *signal.Group) {
+	before := p.signals.Len()
 	p.signals = signalsGroup
+	if p.owner != nil {
+		p.owner.track(before, signalsGroup.Len())
+	}
 }
 
 // mustExist panics with ErrNilPort on a nil receiver, naming the usual cause (a
