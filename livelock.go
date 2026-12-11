@@ -50,15 +50,14 @@ func (d *livelockDetector) countPendingSignals() int {
 // stall count. Called once per cycle.
 //
 // A cycle is stalled when every component that activated was waiting and keeping
-// its inputs *and* the pending signal count is what the previous drain left —
-// both halves are needed: the first alone flags inputs a hook or an activation
-// function changed, the second alone flags a busy-but-idempotent mesh. A waiter
-// that drops its inputs never stalls: the count is taken before the drain clears
-// them, so it would look unchanged.
-//
-// The drain flushes waiting components too, so a waiter that wrote to a piped
-// output port is about to move signals: that cycle is not stalled either. It is
-// checked last, and only over the components that activated.
+// its inputs, the pending signal count is what the previous drain left, *and* no
+// activated component holds signals on a piped output port. All three are
+// needed: the first alone flags inputs a hook or an activation function
+// changed, the second alone flags a busy-but-idempotent mesh, and without the
+// third a waiter whose outputs the coming drain will deliver (waiters are
+// flushed too) looks stalled, because the count is taken before the drain. A
+// waiter that drops its inputs never stalls: the count is taken before the
+// drain clears them, so it would look unchanged.
 func (d *livelockDetector) detect(lastCycle *cycle.Cycle) bool {
 	if d.threshold <= 0 {
 		return false
