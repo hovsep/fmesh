@@ -100,6 +100,8 @@ func WithErrorHandlingStrategy(s ErrorHandlingStrategy) Option {
 
 // WithCyclesLimit is an FMesh option that sets the maximum number of activation cycles.
 // limit must be greater than 0. Use WithUnlimitedCycles to remove the cycle limit.
+// RuntimeInfo.Cycles still keeps only the last 1000 cycles of a longer run, unless
+// WithCyclesHistoryLimit or WithUnlimitedCyclesHistory says otherwise.
 func WithCyclesLimit(limit int) Option {
 	return func(fm *FMesh) error {
 		return setPositive(limit, &fm.config.CyclesLimit,
@@ -108,6 +110,8 @@ func WithCyclesLimit(limit int) Option {
 }
 
 // WithUnlimitedCycles is an FMesh option that removes the cycle limit.
+// RuntimeInfo.Cycles still keeps only the last 1000 cycles, unless
+// WithCyclesHistoryLimit or WithUnlimitedCyclesHistory says otherwise.
 func WithUnlimitedCycles() Option {
 	return func(fm *FMesh) error { fm.config.CyclesLimit = 0; return nil }
 }
@@ -139,7 +143,7 @@ func WithDebug(enabled bool) Option {
 
 // WithCyclesHistoryLimit is an FMesh option that sets the maximum number of past cycles
 // retained in RuntimeInfo.Cycles. limit must be greater than 0. Use WithUnlimitedCyclesHistory
-// to remove the limit.
+// to remove the limit. The default is 1000, the same as the default cycles limit.
 func WithCyclesHistoryLimit(limit int) Option {
 	return func(fm *FMesh) error {
 		return setPositive(limit, &fm.config.CyclesHistoryLimit,
@@ -148,6 +152,7 @@ func WithCyclesHistoryLimit(limit int) Option {
 }
 
 // WithUnlimitedCyclesHistory is an FMesh option that removes the cycles history retention limit.
+// RuntimeInfo.Cycles then keeps every cycle, and memory grows for the whole run.
 func WithUnlimitedCyclesHistory() Option {
 	return func(fm *FMesh) error { fm.config.CyclesHistoryLimit = 0; return nil }
 }
