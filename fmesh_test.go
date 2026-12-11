@@ -320,6 +320,13 @@ func TestWithUnlimitedCyclesHistory(t *testing.T) {
 	assert.Equal(t, 0, fm.config.CyclesHistoryLimit)
 }
 
+func TestCyclesHistoryLimitDefault(t *testing.T) {
+	fm := mustNewFMesh("fm1")
+	assert.Equal(t, fm.config.CyclesLimit, fm.config.CyclesHistoryLimit,
+		"the default history keeps every cycle of a run on the default cycles limit")
+	assert.Equal(t, 1000, fm.config.CyclesHistoryLimit)
+}
+
 func TestWithLogger(t *testing.T) {
 	customLogger := log.New(io.Discard, "test", log.LstdFlags)
 	tests := []struct {

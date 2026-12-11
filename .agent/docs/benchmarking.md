@@ -105,9 +105,9 @@ Mesh-scale gotchas:
   accidental deep copy.
 - **Fan-in must stay linear** — see "Scaling characteristics" in [runtime.md](runtime.md).
   `BenchmarkMeshRun/fan-in` sweeps one size further than the other topologies (10⁵) to show it.
-- **Long benchmarks accumulate history.** `RuntimeInfo.Cycles` keeps every cycle's results for the
-  whole `Run` (~100 B × components × cycles), so `B/op` in sustained-cycle benchmarks includes
-  history growth.
+- **Long benchmarks accumulate history.** `RuntimeInfo.Cycles` keeps the results of up to 1000
+  cycles per `Run` by default (~100 B × components × cycles), so `B/op` in sustained-cycle
+  benchmarks includes history growth.
 
 ## When to add one
 

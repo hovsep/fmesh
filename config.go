@@ -27,7 +27,10 @@ type config struct {
 	TimeLimit time.Duration
 
 	// CyclesHistoryLimit defines the maximum number of past cycles retained in
-	// RuntimeInfo.Cycles; 0 means unlimited (the default).
+	// RuntimeInfo.Cycles. The default equals the default CyclesLimit, so a run
+	// on the default config keeps every cycle, and a run with unlimited cycles
+	// keeps the most recent ones instead of growing memory for its whole life.
+	// 0 means no limit (use WithUnlimitedCyclesHistory to express this explicitly).
 	CyclesHistoryLimit int
 
 	// LivelockThreshold is how many consecutive stalled cycles end the run with
@@ -48,6 +51,7 @@ func newDefaultConfig() config {
 	return config{
 		ErrorHandlingStrategy: StopOnFirstErrorOrPanic,
 		CyclesLimit:           1000,
+		CyclesHistoryLimit:    1000,
 		TimeLimit:             5 * time.Second,
 		LivelockThreshold:     2,
 		MaxConcurrency:        runtime.GOMAXPROCS(0),
