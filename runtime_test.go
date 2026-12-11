@@ -377,6 +377,42 @@ func Test_MultipleRun(t *testing.T) {
 		assert.Zero(t, fm.runtimeInfo.Cycles.Len())
 	})
 
+	t.Run("a panicking AfterRun hook does not leak its run's history into the next run", func(t *testing.T) {
+		fm := mustNewFMesh("test fm")
+		require.NoError(t, fm.AddComponents(mustNewComponent("c",
+			component.WithInputs("in"),
+			component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))))
+		seed := func() {
+			require.NoError(t, fm.ComponentByName("c").InputByName("in").PutSignals(signal.New(1)))
+		}
+
+		var panickedRun *RuntimeInfo
+		fm.SetupHooks(func(h *Hooks) {
+			h.AfterRun(func(_ context.Context, mesh *FMesh) error {
+				if panickedRun == nil {
+					panickedRun = mesh.runtimeInfo
+					panic("after run exploded")
+				}
+				return nil
+			})
+		})
+
+		seed()
+		require.PanicsWithValue(t, "after run exploded", func() {
+			_, _ = fm.Run(context.Background())
+		})
+		require.NotNil(t, panickedRun)
+		assert.NotSame(t, panickedRun, fm.runtimeInfo, "the mesh lets go of the panicked run's history")
+		assert.Zero(t, fm.runtimeInfo.Cycles.Len())
+
+		seed()
+		ri, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 2, ri.Cycles.Len())
+		assert.Equal(t, 2, ri.Cycles.Last().Number(), "cycle numbering restarts with the run")
+		assert.Equal(t, 2, panickedRun.Cycles.Len(), "the next run does not append to the panicked run's history")
+	})
+
 	t.Run("NoInput activation results are never recorded", func(t *testing.T) {
 		newMeshWithIdleComponent := func(opts ...Option) *FMesh {
 			fm := mustNewFMesh("test fm", opts...)
