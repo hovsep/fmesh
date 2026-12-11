@@ -151,7 +151,8 @@ func (p *Port) Signals() *signal.Group {
 //
 // Seeding a mesh happens before there is a run to cancel, so this takes no
 // context and the OnSignalsAdded hook receives context.Background(). Delivery
-// during a run goes through Flush, which passes the run context along.
+// during a run goes through Flush or PutSignalsContext, which pass the run
+// context along.
 func (p *Port) PutSignals(signals ...*signal.Signal) error {
 	p.mustExist()
 	return p.putSignals(context.Background(), signals)
@@ -159,7 +160,8 @@ func (p *Port) PutSignals(signals ...*signal.Signal) error {
 
 // PutSignalsContext is PutSignals with a context, which the OnSignalsAdded
 // hook receives. It is for code that delivers signals during a run on the run's
-// goroutine, such as the mesh inbox, so the hook sees the run context.
+// own goroutine, such as the mesh inbox. Like every port method it is not safe
+// for concurrent use: never call it from another goroutine while the mesh runs.
 func (p *Port) PutSignalsContext(ctx context.Context, signals ...*signal.Signal) error {
 	p.mustExist()
 	return p.putSignals(ctx, signals)

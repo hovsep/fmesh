@@ -53,14 +53,19 @@ func (fm *FMesh) mustStop(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// stop logs why the run is ending and reports it. A nil err is a natural stop.
+// stop reports that the run must end with err; a nil err is a natural stop.
+// It does not log: with an inbox the run may wait instead (see logStop).
 func (fm *FMesh) stop(err error) (bool, error) {
+	return true, err
+}
+
+// logStop logs why the run is ending. A nil err is a natural stop.
+func (fm *FMesh) logStop(err error) {
 	if err == nil {
 		fm.LogDebug("going to stop naturally")
 	} else {
 		fm.LogDebug("going to stop: %s", err)
 	}
-	return true, err
 }
 
 // strategyError returns the error that stops the mesh under the configured error
