@@ -9,6 +9,17 @@ invariants and per-package rules behind them.
 never modify the receiver. `cloneSignal(s)` is the one clone primitive (nil-safe) — use it in every
 CoW method. `meta.Meta.Clone()` (nil-receiver safe) is the same for metadata.
 
+**Appending to a `signal.Group` is amortized O(1), not a full copy.** `With`, `WithPayloads` and
+`Join` go through `appendShared`, the one place that writes into a group's backing array. Groups
+built by appending share one array with spare capacity and one atomic "claimed length" counter.
+An append writes in place only when the receiver ends exactly at the claimed length (it is the
+tip) and wins the CAS that moves the counter; otherwise it copies into a new array with doubled
+capacity. Every slot is written once and every group reads only below its own length, so no group
+ever sees a change. Never write into a group's array anywhere else, and never compare `Group`
+structs with `assert.Equal` in tests (compare payloads): equal groups can differ in internal
+fields. `Group` stays at 32 bytes: group metadata and the counter live behind one lazily allocated
+pointer (`groupExt`), which only appended-to groups and groups with metadata have.
+
 **Payload is shallow-copied.** Callers must treat reference payloads (map, slice, pointer) as
 immutable. `nil` is a valid payload and must survive every CoW operation unchanged.
 

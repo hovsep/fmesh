@@ -203,7 +203,7 @@ func TestPort_PutSignals(t *testing.T) {
 			name: "single signal to empty port",
 			port: mustOutput("emptyPort"),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11), portAfter.Signals())
+				assert.Equal(t, []any{11}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			args: func() args {
 				signals := slices.Collect(signal.NewGroup(11).All())
@@ -214,7 +214,7 @@ func TestPort_PutSignals(t *testing.T) {
 			name: "multiple signals to empty port",
 			port: mustOutput("p"),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11, 12), portAfter.Signals())
+				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			args: func() args {
 				signals := slices.Collect(signal.NewGroup(11, 12).All())
@@ -229,7 +229,7 @@ func TestPort_PutSignals(t *testing.T) {
 				return p
 			}(),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11, 12), portAfter.Signals())
+				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			args: func() args {
 				signals := slices.Collect(signal.NewGroup(12).All())
@@ -244,7 +244,7 @@ func TestPort_PutSignals(t *testing.T) {
 				return p
 			}(),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11, 12, 13), portAfter.Signals())
+				assert.Equal(t, []any{11, 12, 13}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			args: func() args {
 				signals := slices.Collect(signal.NewGroup(13).All())
@@ -259,7 +259,7 @@ func TestPort_PutSignals(t *testing.T) {
 				return p
 			}(),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(55, 66, 13, 14), portAfter.Signals())
+				assert.Equal(t, []any{55, 66, 13, 14}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			args: func() args {
 				signals := slices.Collect(signal.NewGroup(13, 14).All())
@@ -289,7 +289,7 @@ func TestPort_PutPayloads(t *testing.T) {
 			name: "single payload to empty port",
 			port: mustOutput("emptyPort"),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11), portAfter.Signals())
+				assert.Equal(t, []any{11}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			payloads: []any{11},
 		},
@@ -297,7 +297,7 @@ func TestPort_PutPayloads(t *testing.T) {
 			name: "multiple signals to empty port",
 			port: mustOutput("p"),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11, 12), portAfter.Signals())
+				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			payloads: []any{11, 12},
 		},
@@ -309,7 +309,7 @@ func TestPort_PutPayloads(t *testing.T) {
 				return p
 			}(),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11, 12), portAfter.Signals())
+				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			payloads: []any{12},
 		},
@@ -321,7 +321,7 @@ func TestPort_PutPayloads(t *testing.T) {
 				return p
 			}(),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(11, 12, 13), portAfter.Signals())
+				assert.Equal(t, []any{11, 12, 13}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			payloads: []any{13},
 		},
@@ -333,7 +333,7 @@ func TestPort_PutPayloads(t *testing.T) {
 				return p
 			}(),
 			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, signal.NewGroup(55, 66, 13, 14), portAfter.Signals())
+				assert.Equal(t, []any{55, 66, 13, 14}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			payloads: []any{13, 14},
 		},

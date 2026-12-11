@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,4 +76,31 @@ func TestGroup_OwnMetadata(t *testing.T) {
 	g.Meta().Set("k", "v").Set("s", 2.0)
 	assert.True(t, g.Meta().ValueIs("k", "v"))
 	assert.True(t, g.Meta().ValueIs("s", 2.0))
+}
+
+// A put the OnSignalsAdded hook refuses has already been appended into the
+// spare capacity of the port's signal array. The rollback restores the older
+// group, and the next put must not see or keep the refused signal.
+func TestPort_PutSignals_AfterRefusedPutKeepsOnlyAcceptedSignals(t *testing.T) {
+	p := mustInput("in")
+	refuse := false
+	p.SetupHooks(func(h *Hooks) {
+		h.OnSignalsAdded(func(context.Context, *SignalsAddedContext) error {
+			if refuse {
+				return errors.New("refused")
+			}
+			return nil
+		})
+	})
+	require.NoError(t, p.PutPayloads(1))
+	require.NoError(t, p.PutPayloads(2)) // grows the array: spare capacity from here on
+	before := p.Signals()
+
+	refuse = true
+	require.Error(t, p.PutPayloads("refused"))
+	refuse = false
+	require.NoError(t, p.PutPayloads(3))
+
+	assert.Equal(t, []any{1, 2, 3}, slices.Collect(p.Signals().Payloads()))
+	assert.Equal(t, []any{1, 2}, slices.Collect(before.Payloads()))
 }

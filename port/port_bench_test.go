@@ -3,6 +3,7 @@ package port
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 )
 
@@ -41,8 +42,7 @@ func BenchmarkPortFlush(b *testing.B) {
 					if err := src.Flush(ctx); err != nil {
 						b.Fatal(err)
 					}
-					// Nothing drains a bare port, and putSignals clones what the
-					// destination already holds -- without this the benchmark
+					// Nothing drains a bare port, so without this the benchmark
 					// measures unbounded growth instead of one flush.
 					for _, d := range dests {
 						if err := d.Clear(ctx); err != nil {
@@ -52,5 +52,28 @@ func BenchmarkPortFlush(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+// BenchmarkPortPutOneByOne puts n signals into one port one call at a time, as
+// an activation that emits in a loop does. Each put appends to the port's
+// signal group, so ns/op per signal should stay flat across the sweep.
+func BenchmarkPortPutOneByOne(b *testing.B) {
+	for _, n := range []int{10, 100, 1_000, 10_000, 100_000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			ctx := context.Background()
+			p := mustOutput("out")
+			b.ReportAllocs()
+			for b.Loop() {
+				for i := range n {
+					if err := p.PutPayloads(i); err != nil {
+						b.Fatal(err)
+					}
+				}
+				if err := p.Clear(ctx); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

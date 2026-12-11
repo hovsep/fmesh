@@ -226,9 +226,13 @@ complexity classes are what lasts.
 - The drain resolves each activated component through the cycle's ready list, so a component an
   `AfterCycle` hook removes from the mesh is still drained for the cycle it activated in. Removing
   components mid-run is not supported (pipes into it dangle).
-- **Fan-in is O(N²).** Each delivery copies the destination port's whole signal group
-  (`port.putSignals` → `signal.Group.With`). N outputs into one input port become impractical near
-  N ≈ 10⁵ (tens of seconds in one drain). Guarded by `BenchmarkMeshRun/fan-in`.
+- **Fan-in is linear.** Each delivery appends to the destination port's signal group
+  (`port.putSignals` → `signal.Group.With`), which is amortized O(1) per signal: it appends in
+  place at the tip of a shared array instead of copying the group. The same holds for an
+  activation that emits signals one `PutPayloads` call at a time. Guarded by
+  `BenchmarkMeshRun/fan-in` (swept to 10⁵) and `BenchmarkPortPutOneByOne`.
+  10⁴ sources into one port: 261 → 14.5 ms and 411 → 2.8 MB per run; 10⁵: 0.24 s, 31 MB (4 vCPU
+  Xeon, December 2026). Before, 10⁵ took tens of seconds and ~38 GB of allocation.
 - **Long runs are memory-bound, not time-bound.** Per-cycle cost stays flat (~10³–10⁴ cycles/s
   depending on width). But by default `RuntimeInfo.Cycles` keeps an `ActivationResult` for every
   component with input in every cycle (~100 B × components × cycles) and frees nothing during

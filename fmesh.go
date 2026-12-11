@@ -108,6 +108,9 @@ func WithMeta[T meta.Value](key string, value T) Option {
 // duplicate name; then no component is added or changed. The OnComponentAdded hooks run after all
 // components are added, for every component even when one fails, and a failing hook leaves them
 // added.
+//
+// Each call rebuilds the mesh's name-sorted component list, so add a large mesh in one call
+// (fm.AddComponents(all...)): n calls of one component cost O(n²), noticeable from about 10⁵.
 func (fm *FMesh) AddComponents(components ...*component.Component) error {
 	for _, c := range components {
 		if err := c.Validate(); err != nil {

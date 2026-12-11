@@ -259,7 +259,7 @@ func TestCollection_Signals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.collection.Signals())
+			assert.Equal(t, slices.Collect(tt.want.Payloads()), slices.Collect(tt.collection.Signals().Payloads()))
 		})
 	}
 }

@@ -1,6 +1,7 @@
 package signal
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,6 +55,49 @@ func FuzzGroupOps(f *testing.F) {
 		assert.Equal(t, lenBefore, g.Len(), "Join mutated receiver")
 		assert.Equal(t, m, other.Len(), "Join mutated argument")
 		assert.Equal(t, lenBefore+m, joined.Len())
+	})
+}
+
+// FuzzGroupBranches appends to random earlier versions of a group, so some
+// appends land at the tip of a shared array and some copy, and checks that
+// every version keeps exactly the payloads it was built with.
+func FuzzGroupBranches(f *testing.F) {
+	f.Add([]byte{0, 0, 0, 1, 1, 2})
+	f.Add([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
+	f.Add([]byte{0, 0, 0, 0, 0, 0, 0, 0})
+	f.Add([]byte{255, 3, 7, 0, 200, 1, 1, 9})
+
+	f.Fuzz(func(t *testing.T, ops []byte) {
+		if len(ops) > 1000 {
+			ops = ops[:1000]
+		}
+		versions := []*Group{NewGroup()}
+		want := [][]any{nil}
+		// Two bytes per step: which earlier version to append to, and how.
+		for i := 0; i+1 < len(ops); i += 2 {
+			from := int(ops[i]) % len(versions)
+			var next *Group
+			added := []any{i}
+			switch ops[i+1] % 5 {
+			case 0, 1:
+				next = versions[from].With(New(i))
+			case 2:
+				added = []any{i, -i}
+				next = versions[from].WithPayloads(i, -i)
+			case 3:
+				next = versions[from].Join(NewGroup(i))
+			default:
+				// A group with its own metadata is a fresh copy: it must keep
+				// the payloads and never append in place.
+				added = nil
+				next = versions[from].WithMeta("k", int64(i))
+			}
+			versions = append(versions, next)
+			want = append(want, append(slices.Clone(want[from]), added...))
+		}
+		for i, g := range versions {
+			assert.Equal(t, want[i], slices.Collect(g.Payloads()), "version %d changed", i)
+		}
 	})
 }
 
