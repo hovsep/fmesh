@@ -7,6 +7,9 @@ import (
 
 // These are control-flow signals, not actual failures.
 // They instruct the scheduler how to proceed with the current component.
+//
+// Waiting does not hold back outputs: whatever the activation wrote before
+// returning one of these is flushed in that cycle's drain, in both modes.
 var (
 	// ErrWaitingForInputs is the sentinel both waiting modes wrap. Test for it with
 	// errors.Is when you want to know "is this component waiting" regardless of mode.

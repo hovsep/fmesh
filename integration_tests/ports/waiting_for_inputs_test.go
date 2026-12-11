@@ -114,3 +114,61 @@ func Test_WaitingForInputs(t *testing.T) {
 		})
 	}
 }
+
+func Test_WaitingForInputs_FlushesOutputs(t *testing.T) {
+	// A waiting activation still ran: what it wrote before the wait goes out in
+	// that cycle's drain, in both modes. "delay" feeds b one cycle late, so join
+	// waits once (cycle 1) and succeeds in cycle 2.
+	for _, tt := range []struct {
+		name    string
+		waitErr error
+	}{
+		{"keeping inputs", component.ErrWaitKeepingInputs},
+		{"dropping inputs", component.ErrWaitDroppingInputs},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			join := testutil.MustComponent("join",
+				component.WithInputs("a", "b"),
+				component.WithOutputs("out"),
+				component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+					if err := this.OutputByName("out").PutPayloads("progress"); err != nil {
+						return err
+					}
+					if !this.InputByName("b").HasSignals() {
+						return tt.waitErr
+					}
+					return this.OutputByName("out").PutPayloads("result")
+				}))
+			delay := testutil.MustComponent("delay",
+				component.WithInputs("in"),
+				component.WithOutputs("out"),
+				component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+					return this.OutputByName("out").PutPayloads(1)
+				}))
+			var got [][]any
+			sink := testutil.MustComponent("sink",
+				component.WithInputs("in"),
+				component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+					got = append(got, slices.Collect(this.InputByName("in").Signals().Payloads()))
+					return nil
+				}))
+			require.NoError(t, delay.OutputByName("out").PipeTo(join.InputByName("b")))
+			require.NoError(t, join.OutputByName("out").PipeTo(sink.InputByName("in")))
+
+			fm, err := fmesh.New("m")
+			require.NoError(t, err)
+			require.NoError(t, fm.AddComponents(join, delay, sink))
+			require.NoError(t, join.InputByName("a").PutPayloads(1))
+			require.NoError(t, delay.InputByName("in").PutPayloads(1))
+
+			ri, err := fm.Run(context.Background())
+			require.NoError(t, err)
+
+			first := ri.Cycles.First().ActivationResults().ByName("join")
+			require.NotNil(t, first)
+			assert.True(t, first.IsWaiting(), "join waits in the first cycle")
+			assert.Equal(t, [][]any{{"progress"}, {"progress", "result"}}, got,
+				"each activation's output goes out once, in the cycle after it")
+		})
+	}
+}

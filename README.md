@@ -216,8 +216,8 @@ over the data it was given.
 - Components run in discrete cycles, not in real time
 - No backpressure: a mesh holds its signals in memory for the whole run
 
-For real-time streaming, use a classical FBP system or a message queue. Known trade-offs (partial
-output before a wait, shared payloads, lost work when one component fails) are listed in
+For real-time streaming, use a classical FBP system or a message queue. Known trade-offs (outputs
+sent before a wait, shared payloads, lost work when one component fails) are listed in
 [603. Caveats](https://github.com/hovsep/fmesh/wiki/603.-Caveats).
 
 ---

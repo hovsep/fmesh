@@ -55,19 +55,40 @@ func (d *livelockDetector) countPendingSignals() int {
 // function changed, the second alone flags a busy-but-idempotent mesh. A waiter
 // that drops its inputs never stalls: the count is taken before the drain clears
 // them, so it would look unchanged.
+//
+// The drain flushes waiting components too, so a waiter that wrote to a piped
+// output port is about to move signals: that cycle is not stalled either. It is
+// checked last, and only over the components that activated.
 func (d *livelockDetector) detect(lastCycle *cycle.Cycle) bool {
 	if d.threshold <= 0 {
 		return false
 	}
 
 	allKeeping := lastCycle.HasActivatedComponents() && lastCycle.ActivationResults().Every((*component.ActivationResult).KeepsInputs)
-	if allKeeping && d.countPendingSignals() == d.pendingSignals {
+	if allKeeping && d.countPendingSignals() == d.pendingSignals && !d.anyOutputToFlush(lastCycle) {
 		d.stalledCycles++
 	} else {
 		d.stalledCycles = 0
 	}
 
 	return d.stalledCycles >= d.threshold
+}
+
+// anyOutputToFlush reports whether a component that activated in lastCycle holds
+// signals on an output port with pipes, which the drain will deliver.
+func (d *livelockDetector) anyOutputToFlush(lastCycle *cycle.Cycle) bool {
+	for result := range lastCycle.ActivationResults().All() {
+		c := d.components.ByName(result.ComponentName())
+		if c == nil {
+			continue
+		}
+		for p := range c.Outputs().All() {
+			if p.HasSignals() && p.HasPipes() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // error explains the stall by naming who is stuck and on what: the empty input
