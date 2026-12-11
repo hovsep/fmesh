@@ -298,24 +298,28 @@ func (fm *FMesh) clearInputs(ctx context.Context, results []*component.Activatio
 }
 
 // forEachActivatedComponent applies action to every component that activated,
-// paired with its result from results (sorted by name), and stops at the first error.
-// It walks the name-ordered components rather than the results alone: drain
-// order decides fan-in order and must be deterministic. Both lists are sorted
-// by name, so one merge walk pairs them. A component with no result did not
-// activate at all.
+// paired with its result from results, and stops at the first error.
+// results is in component-name order, which decides fan-in order, so walking it
+// keeps the drain deterministic without visiting the components that had no input.
+// The cycle's ready list, in the same order, resolves the components without a
+// lookup per result.
 func (fm *FMesh) forEachActivatedComponent(
 	results []*component.ActivationResult,
 	action func(*component.Component, *component.ActivationResult) error,
 ) error {
-	for c := range fm.components.All() {
-		for len(results) > 0 && results[0].ComponentName() < c.Name() {
-			results = results[1:]
+	ready := fm.ready
+	for _, activationResult := range results {
+		if !activationResult.Activated() {
+			continue
 		}
-		if len(results) == 0 {
-			return nil
+		name := activationResult.ComponentName()
+		for len(ready) > 0 && ready[0].component.Name() < name {
+			ready = ready[1:]
 		}
-		activationResult := results[0]
-		if activationResult.ComponentName() != c.Name() || !activationResult.Activated() {
+		var c *component.Component
+		if len(ready) > 0 && ready[0].component.Name() == name {
+			c = ready[0].component
+		} else if c = fm.components.ByName(name); c == nil {
 			continue
 		}
 		if err := action(c, activationResult); err != nil {

@@ -218,6 +218,14 @@ complexity classes are what lasts.
   with `WithUnlimitedConcurrency`, `runCycle` starts one goroutine per ready component per cycle
   (each grows to ~16 KB of stack), so a wave across 10⁷ components needs tens of GiB of stacks
   alone. The default worker pool keeps that to `GOMAXPROCS` stacks.
+- **Idle components cost a walk, not a port scan.** Each cycle still visits every component
+  (readiness check, livelock count), but an input collection answers from counters, and the drain
+  walks only the cycle's activation results. One active component among 10⁵ idle ones with four
+  inputs each: ~5–9 → ~1.3–1.6 ms per cycle (4 vCPU Xeon, December 2026, noisy shared box).
+  O(active) would need components to report readiness to the mesh, which is not done.
+- The drain resolves each activated component through the cycle's ready list, so a component an
+  `AfterCycle` hook removes from the mesh is still drained for the cycle it activated in. Removing
+  components mid-run is not supported (pipes into it dangle).
 - **Fan-in is O(N²).** Each delivery copies the destination port's whole signal group
   (`port.putSignals` → `signal.Group.With`). N outputs into one input port become impractical near
   N ≈ 10⁵ (tens of seconds in one drain). Guarded by `BenchmarkMeshRun/fan-in`.

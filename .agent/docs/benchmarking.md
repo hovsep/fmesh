@@ -24,7 +24,7 @@ Three mesh benchmarks, deliberately few. Add a case to one before adding a fourt
 |---|---|
 | `BenchmarkMeshRun/{wide,fan-in,fan-out,pipeline}/<n>` | what a run costs, per topology and size |
 | `BenchmarkMeshConstruction/<n>` | what building a mesh costs |
-| `BenchmarkMeshCyclesPerSecond/{scheduling-only,with-signal-movement}/<size>` | how fast the loop ticks, with and without signal movement |
+| `BenchmarkMeshCyclesPerSecond/{scheduling-only,with-signal-movement,idle}/<size>` | how fast the loop ticks, with and without signal movement, and what idle components cost it |
 
 Package benchmarks (`signal`, `port`) guard specific invariants — CoW allocation counts,
 allocation-free port traversal — and are named for what they guard.
@@ -71,6 +71,10 @@ hundreds and thousands of components:
   (worker pool, `WaitGroup`, result collection).
 - **with-signal-movement** — activation copies input → output through a self-loop pipe, adding the
   per-cycle drain/flush/forward cost.
+- **idle** — one with-signal-movement component among size−1 components with four empty inputs
+  each. Only one component activates, so `cycles/s` falling with size is the per-cycle cost of
+  idle components (readiness check, livelock count). It should fall no faster than a bare walk
+  over the components.
 
 `with-signal-movement − scheduling-only` ≈ the cost of moving signals. Each `Run` sustains N cycles
 with `WithCyclesLimit(N)` + `WithUnlimitedTime()`, so `ErrReachedMaxAllowedCycles` is the expected

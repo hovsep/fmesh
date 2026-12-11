@@ -126,6 +126,14 @@ nothing per instance and render normally in godoc. Two limits:
     argument escapes to the heap even with no hooks, which would cost one allocation per pipe, per
     flush, per cycle.
   - `PipeTo` is output→input only, validates direction at call time, and returns `error`.
+  - A component's input collection keeps signal counters (`Collection.SetParentComponent` adopts
+    the ports; `Port.setSignals`, the only writer of a port's group, updates them atomically), so
+    `AnyHasSignals`/`AllHaveSignals`/`SignalsCount` are O(1) there: the run loop asks them of every
+    component in every cycle. Outputs, views (`ByNames`, `Filter`) and hand-built collections
+    compute by iteration. A port reports to one collection, the last to adopt it; the other
+    falls back to walking until it adopts the port again. Two activations racing to write one port
+    were always a data race (lost signals); with counters they also leave readiness wrong for good
+    (a component that looks ready with empty inputs), so one port has one writer per cycle.
   - `wiring.go` holds the declarative multi-edge helpers: `MultiPipe(...Pipe)` registers
     connections, `MultiForward(ctx, ...Pair)` copies signals now. Both name the failing edge and
     report nil ports instead of dereferencing them.
