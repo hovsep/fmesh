@@ -14,7 +14,8 @@ import (
 // Sequential runs activation functions in order, stopping at the first error.
 //
 // Errors pass through as the component's own, so a stage returning
-// ErrWaitingForInputs suspends the component.
+// ErrWaitingForInputs suspends the component. What earlier stages wrote to
+// output ports is still sent, so put RequireInputs first.
 func Sequential(funcs ...ActivationFunc) ActivationFunc {
 	return func(ctx context.Context, this *Component) error {
 		for _, f := range funcs {

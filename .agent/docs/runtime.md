@@ -173,8 +173,10 @@ a no-op.
      waiter that writes nothing, or only to unpiped ports, moves no signals, and the next cycle is
      identical **as long as activation depends only on inputs**. A waiter that proceeds because
      of its `State()`, the clock or the outside world is a false positive; so is a hook that swaps
-     signals one for one. Waiters that *drop* inputs never count as stalled:
-     next cycle they have no input (a natural stop). The pending count alone cannot tell, because
+     signals one for one. The reverse: a keeping waiter that writes to a piped port on every wait
+     is never stalled and runs to the cycle/time limit. Waiters that *drop* inputs never count as
+     stalled: next cycle they have no input (a natural stop), unless what they wrote loops back to
+     their own inputs. The pending count alone cannot tell, because
      it is taken before the drain clears the dropped inputs.
 
 In tests that expect a limit: with defaults, an infinite busy mesh stops after 1000 cycles or 5s,

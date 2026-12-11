@@ -439,3 +439,38 @@ func TestLivelock_WaiterWritingToUnpipedPortIsStalled(t *testing.T) {
 
 	require.ErrorIs(t, err, fmesh.ErrLivelockDetected)
 }
+
+func TestLivelock_ThresholdIsExactAfterAWaiterWrote(t *testing.T) {
+	// "talker" writes once to "stuck", then waits for good; "stuck" waits on a
+	// port nothing feeds. Cycle 1 moved a signal, so the two stalled cycles are
+	// 2 and 3. Without the output check, cycle 1 would count and the run would
+	// stop one cycle early.
+	talker := testutil.MustComponent("talker",
+		component.WithInputs("in"),
+		component.WithOutputs("out"),
+		component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+			if told, _ := this.State().GetTyped[bool]("told"); !told {
+				this.State().Set("told", true)
+				if err := this.OutputByName("out").PutPayloads("hello"); err != nil {
+					return err
+				}
+			}
+			return component.ErrWaitKeepingInputs
+		}))
+	stuck := testutil.MustComponent("stuck",
+		component.WithInputs("in", "never"),
+		component.WithActivationFunc(func(context.Context, *component.Component) error {
+			return component.ErrWaitKeepingInputs
+		}))
+	require.NoError(t, talker.OutputByName("out").PipeTo(stuck.InputByName("in")))
+
+	fm, err := fmesh.New("talk-then-stall")
+	require.NoError(t, err)
+	require.NoError(t, fm.AddComponents(talker, stuck))
+	require.NoError(t, talker.InputByName("in").PutSignals(signal.New(1)))
+
+	ri, err := fm.Run(context.Background())
+
+	require.ErrorIs(t, err, fmesh.ErrLivelockDetected)
+	assert.Equal(t, 3, ri.Cycles.Len())
+}
