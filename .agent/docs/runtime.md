@@ -31,8 +31,12 @@ Steps:
 3. An already-canceled context stops here: **zero** cycles run.
 4. **Loop**: `runCycle` → `mustStop` → `drainComponents`. Stop conditions are checked **before**
    the drain, so the final cycle's outputs are not flushed.
-5. **`afterRun` hooks** fire in a defer. Their error is returned only when the run itself did not
-   fail.
+5. **`afterRun` hooks** fire in a defer. Their error is joined to the run's own error, if it has
+   one.
+6. **Runtime info reset** — a defer of its own, registered before the `afterRun` one so it runs
+   after it: the mesh drops the run's `RuntimeInfo` (the caller keeps it) even when an `afterRun`
+   hook panics. Anything `Run` must undo on return gets its own defer, never a line after a hook
+   call.
 
 ### Cycle history
 
