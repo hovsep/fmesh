@@ -15,8 +15,9 @@ so it runs last, after `afterRun` and the runtime info reset, on every return pa
 
 Steps:
 
-0. **`cleanUpPreviousRun`** — clears all output ports (no signal build-up between runs), resets
-   `RuntimeInfo` and starts the run clock. A mesh is re-runnable. It gets the caller's context,
+0. **`cleanUpPreviousRun`** — clears all output ports (no signal build-up between runs) and
+   starts the run clock on the fresh `RuntimeInfo` that `New` or the previous run's reset (step 6)
+   left behind. A mesh is re-runnable. It gets the caller's context,
    without the time-limit deadline.
 1. **Time-limit deadline** — when `TimeLimit > 0`, `Run` wraps the context with
    `context.WithTimeout(ctx, TimeLimit)`. The limit is a real deadline that reaches activation
