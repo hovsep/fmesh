@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/hovsep/fmesh/signal"
 )
@@ -99,8 +98,7 @@ func (fm *FMesh) deliver(ctx context.Context, msg Inbound) error {
 	if msg.Signals.Len() == 0 {
 		return nil
 	}
-	signals := slices.AppendSeq(make([]*signal.Signal, 0, msg.Signals.Len()), msg.Signals.All())
-	if err := p.PutSignalsContext(ctx, signals...); err != nil {
+	if err := p.PutSignalGroupsContext(ctx, msg.Signals); err != nil {
 		return fmt.Errorf("%w: port %q.%q: %w", ErrInboxDeliveryFailed, msg.Component, msg.Port, err)
 	}
 	return nil
