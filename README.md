@@ -108,6 +108,8 @@ func main() {
 - **Deterministic runs.** Same input gives the same output, as long as your activation functions
   are deterministic.
 - **Cancellation and deadlines.** `Run(ctx)` passes the context to every activation function and hook.
+- **Long-running meshes.** `WithInbox` takes a channel that delivers signals into a running mesh
+  between cycles. An idle mesh waits for the next message instead of stopping.
 - **Hooks and plugins.** Add behavior at mesh, cycle, component and port level.
 - **Metadata.** Tag signals, components and ports with string, bool or number values, then filter and route by them.
 - **Run report.** `Run(ctx)` returns a `RuntimeInfo` with the result of every cycle (the last 1000 by default).
@@ -173,7 +175,8 @@ _, err := fm.Run(ctx) // errors.Is(err, fmesh.ErrRunCanceled) after cancel()
 Each one surprises people once. The wiki covers them in full.
 
 **1. A component activates only when an input port has signals.** There are no source components.
-You start a mesh by putting signals on inputs. If you forget, the run does nothing and returns `nil`.
+You start a mesh by putting signals on inputs (or, during a run, by sending them to its inbox). If you
+forget, the run does nothing and returns `nil`.
 
 ```go
 _ = producer.InputByName("start").PutSignals(signal.New("go")) // without this, nothing happens

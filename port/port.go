@@ -157,6 +157,14 @@ func (p *Port) PutSignals(signals ...*signal.Signal) error {
 	return p.putSignals(context.Background(), signals)
 }
 
+// PutSignalsContext is PutSignals with a context, which the OnSignalsAdded
+// hook receives. It is for code that delivers signals during a run on the run's
+// goroutine, such as the mesh inbox, so the hook sees the run context.
+func (p *Port) PutSignalsContext(ctx context.Context, signals ...*signal.Signal) error {
+	p.mustExist()
+	return p.putSignals(ctx, signals)
+}
+
 // PutPayloads creates signals from given payloads.
 // When the OnSignalsAdded hook fails, the port is restored to its previous state.
 func (p *Port) PutPayloads(payloads ...any) error {

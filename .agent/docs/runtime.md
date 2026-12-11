@@ -30,8 +30,10 @@ Steps:
    in component-name order (deterministic errors). An empty mesh fails here with
    `fmesh.ErrNoComponents`, so it never runs a cycle and user `BeforeRun` hooks do not fire.
 3. An already-canceled context stops here: **zero** cycles run.
-4. **Loop**: `runCycle` → `mustStop` → `drainComponents`. Stop conditions are checked **before**
-   the drain, so the final cycle's outputs are not flushed.
+4. **Loop** (`runStep`): `deliverWaiting` → `runCycle` → `mustStop` → `drainComponents`. Stop
+   conditions are checked **before** the drain, so the final cycle's outputs are not flushed.
+   With an inbox (`WithInbox`, see "Inbox" below), a natural stop or a livelock waits on the
+   inbox instead of stopping.
 5. **`afterRun` hooks** fire in a defer. Their error is joined to the run's own error, if it has
    one.
 6. **Runtime info reset** — a defer of its own, registered before the `afterRun` one so it runs
@@ -180,7 +182,8 @@ a no-op.
      the activated components; the pending count is taken before the drain and would miss it). A
      waiter that writes nothing, or only to unpiped ports, moves no signals, and the next cycle is
      identical **as long as activation depends only on inputs**. A waiter that proceeds because
-     of its `State()`, the clock or the outside world is a false positive; so is a hook that swaps
+     of its `State()`, the clock or the outside world is a false positive (with an open inbox the
+     mesh waits for the next message instead of failing); so is a hook that swaps
      signals one for one. The reverse: a keeping waiter that writes to a piped port on every wait
      is never stalled and runs to the cycle/time limit. Waiters that *drop* inputs never count as
      stalled: next cycle they have no input (a natural stop), unless what they wrote loops back to
@@ -189,6 +192,32 @@ a no-op.
 
 In tests that expect a limit: with defaults, an infinite busy mesh stops after 1000 cycles or 5s,
 whichever comes first; a stalled mesh stops after 2 cycles via livelock detection.
+
+### Inbox (`inbox.go`, `WithInbox`)
+
+The only way into a running mesh. `config.Inbox` is copied to `fm.inbox` in `cleanUpPreviousRun`
+and set to nil once a receive sees it closed, so a closed inbox costs nothing for the rest of the
+run and the next run starts from the configured channel again (still closed: no waiting).
+- **When it is read.** Only on the `Run` goroutine, between cycles, so ports keep their "touched
+  only by the run loop" invariant and need no lock. `deliverWaiting` runs before every
+  `runCycle` (so after the previous drain and baseline, and once after `BeforeRun`): it receives
+  at most `max(len(inbox), 1)` messages without blocking, so a sender faster than the mesh cannot
+  starve the next cycle, and an unbuffered inbox with a blocked sender still delivers.
+- **Idle waits.** `canWaitForInbox`: when `mustStop` says stop with `nil` (natural) or
+  `ErrLivelockDetected`, the inbox is open and the cycle limit leaves room for another cycle,
+  `waitForInbox` blocks on the inbox and `ctx.Done()`. Closed → the original stop result. Context
+  → `contextError` (time limit or cancel). Message → drain, baseline, then deliver it, so the
+  livelock detector counts it as progress; `deliverWaiting` reads the rest at the top of the next
+  step. Waiting runs no cycle; each idle spell leaves the one empty cycle (or the livelocked
+  cycles) that triggered it in the history. The drain is skipped when stopping, as before, so a
+  livelocked mesh whose inbox closes leaves its outputs on the output ports exactly as without an
+  inbox.
+- **Delivery** (`deliver`) resolves `Component`/`Port` by name through `InputByName` (so an output
+  port name is "no input port") and puts via `port.PutSignalsContext`, so `OnSignalsAdded` gets
+  the run context and a failing hook rolls the port back. Any failure, or a nil `Signals`, stops
+  the run with `ErrInboxDeliveryFailed`; the failing message is dropped, the rest stay on the
+  channel. An empty group is skipped (no hook call).
+- The mesh never closes the inbox and never writes to it. The buffer is the backpressure.
 
 ### Cancellation is cooperative
 

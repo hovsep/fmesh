@@ -43,6 +43,10 @@ var (
 	ErrFailedToDrain = errors.New("failed to drain")
 	// ErrNoComponents is returned when Run is called on a mesh with no components.
 	ErrNoComponents = errors.New("no components found")
+	// ErrInboxDeliveryFailed is returned when a message from the inbox cannot be
+	// delivered: unknown component or input port, nil signals, or a failing
+	// OnSignalsAdded hook. The run stops and the message is dropped.
+	ErrInboxDeliveryFailed = errors.New("failed to deliver inbox message")
 	// ErrAlreadyRunning is returned by Run when the mesh is already running,
 	// on another goroutine or further up the same call stack (a hook or an
 	// activation function calling Run on its own mesh).

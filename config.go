@@ -44,6 +44,10 @@ type config struct {
 	// GOMAXPROCS when the mesh is created.
 	// 0 means one goroutine per ready component (use WithUnlimitedConcurrency).
 	MaxConcurrency int
+
+	// Inbox delivers signals from outside into a running mesh (see WithInbox).
+	// nil means no inbox: the mesh stops when idle.
+	Inbox <-chan Inbound
 }
 
 // newDefaultConfig returns a safe default configuration.

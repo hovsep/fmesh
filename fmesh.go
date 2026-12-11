@@ -27,6 +27,7 @@ type FMesh struct {
 	hooks       *Hooks
 	plugins     *plugin.Registry[*FMesh]
 	livelock    livelockDetector // per run; reset by cleanUpPreviousRun
+	inbox       <-chan Inbound   // per run; nil once closed, so it is not read again
 	running     atomic.Bool      // set for the whole of Run; see ErrAlreadyRunning
 
 	// Per-cycle scratch, reused so a cycle does not allocate them: the components
