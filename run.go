@@ -23,11 +23,21 @@ import (
 // A configured TimeLimit becomes a deadline on this context, so it reaches
 // activation functions instead of only being checked between cycles.
 //
-// Run is not reentrant: it resets per-run state on the mesh, so a mesh must
-// finish one Run before starting another. Between runs, output ports are
-// cleared but input ports are not — signals a failed or interrupted run left
-// on inputs become part of the next run's seed.
+// One Run at a time: while a Run of the mesh is in progress, another Run of
+// the same mesh returns ErrAlreadyRunning at once and leaves the mesh alone,
+// whether it comes from another goroutine or from a hook or an activation
+// function of the running mesh. Between runs, output ports are cleared but
+// input ports are not — signals a failed or interrupted run left on inputs
+// become part of the next run's seed.
 func (fm *FMesh) Run(ctx context.Context) (ri *RuntimeInfo, runErr error) {
+	// Not a lock: a second caller must fail at once, because waiting from a
+	// hook or an activation function of the running mesh would deadlock.
+	if !fm.running.CompareAndSwap(false, true) {
+		return nil, ErrAlreadyRunning
+	}
+	// Registered first so it runs last, after AfterRun and the runtime info reset.
+	defer fm.running.Store(false)
+
 	if err := fm.cleanUpPreviousRun(ctx); err != nil {
 		return nil, err
 	}

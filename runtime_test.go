@@ -513,3 +513,128 @@ func Test_Concurrency(t *testing.T) {
 		})
 	})
 }
+
+func Test_RunGuard(t *testing.T) {
+	// guardMesh builds a mesh with one component "c" that runs activate, and
+	// returns a seed func that puts one signal on its input.
+	guardMesh := func(t *testing.T, activate component.ActivationFunc) (fm *FMesh, seed func()) {
+		t.Helper()
+		fm = mustNewFMesh("guarded")
+		c := mustNewComponent("c", component.WithInputs("in"), component.WithActivationFunc(activate))
+		require.NoError(t, fm.AddComponents(c))
+		return fm, func() { require.NoError(t, c.InputByName("in").PutSignals(signal.New(1))) }
+	}
+	noop := func(context.Context, *component.Component) error { return nil }
+
+	t.Run("concurrent run is rejected and the first run is untouched", func(t *testing.T) {
+		started := make(chan struct{})
+		release := make(chan struct{})
+		fm, seed := guardMesh(t, func(context.Context, *component.Component) error {
+			close(started)
+			<-release
+			return nil
+		})
+		seed()
+
+		var (
+			firstRI  *RuntimeInfo
+			firstErr error
+			wg       sync.WaitGroup
+		)
+		wg.Go(func() { firstRI, firstErr = fm.Run(context.Background()) })
+		<-started
+
+		ri, err := fm.Run(context.Background())
+		close(release)
+		wg.Wait()
+
+		require.ErrorIs(t, err, ErrAlreadyRunning)
+		assert.Nil(t, ri)
+		require.NoError(t, firstErr)
+		require.NotNil(t, firstRI)
+		assert.Equal(t, 2, firstRI.Cycles.Len())
+	})
+
+	t.Run("reentrant run from a hook is rejected", func(t *testing.T) {
+		fm, seed := guardMesh(t, noop)
+		seed()
+
+		var innerRI *RuntimeInfo
+		var innerErr error
+		fm.SetupHooks(func(h *Hooks) {
+			h.BeforeCycle(func(ctx context.Context, cc *CycleContext) error {
+				if cc.Cycle.Number() == 1 {
+					innerRI, innerErr = cc.FMesh.Run(ctx)
+				}
+				return nil
+			})
+		})
+
+		ri, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 2, ri.Cycles.Len())
+		require.ErrorIs(t, innerErr, ErrAlreadyRunning)
+		assert.Nil(t, innerRI)
+	})
+
+	t.Run("reentrant run from an activation function is rejected", func(t *testing.T) {
+		var fm *FMesh
+		var innerErr error
+		fm, seed := guardMesh(t, func(ctx context.Context, _ *component.Component) error {
+			_, innerErr = fm.Run(ctx)
+			return nil
+		})
+		seed()
+
+		_, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		require.ErrorIs(t, innerErr, ErrAlreadyRunning)
+	})
+
+	t.Run("guard is released after a run fails", func(t *testing.T) {
+		fm, seed := guardMesh(t, noop)
+		failOnce := errors.New("before run failed")
+		failed := false
+		fm.SetupHooks(func(h *Hooks) {
+			h.BeforeRun(func(context.Context, *FMesh) error {
+				if !failed {
+					failed = true
+					return failOnce
+				}
+				return nil
+			})
+		})
+		seed()
+
+		_, err := fm.Run(context.Background())
+		require.ErrorIs(t, err, failOnce)
+
+		ri, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, 2, ri.Cycles.Len())
+	})
+
+	t.Run("guard is released after an AfterRun hook panics", func(t *testing.T) {
+		fm, seed := guardMesh(t, noop)
+		panicked := false
+		fm.SetupHooks(func(h *Hooks) {
+			h.AfterRun(func(context.Context, *FMesh) error {
+				if !panicked {
+					panicked = true
+					panic("after run exploded")
+				}
+				return nil
+			})
+		})
+		seed()
+
+		require.PanicsWithValue(t, "after run exploded", func() {
+			_, _ = fm.Run(context.Background())
+		})
+
+		seed()
+		ri, err := fm.Run(context.Background())
+		require.NoError(t, err)
+		assert.NotNil(t, ri)
+	})
+}

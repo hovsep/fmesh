@@ -7,7 +7,12 @@ How a mesh runs. Source: `run.go` (`Run`, `runCycle`, `drainComponents`), `stop.
 
 `FMesh.Run(ctx)` returns `(*RuntimeInfo, error)`. Steps:
 
-0. **`cleanUpPreviousRun`** — clears all output ports (no signal build-up between runs), resets
+0. **Run guard** — `running atomic.Bool` on `FMesh`, set by CAS. A second `Run` while one is in
+   progress (another goroutine, or a hook / activation function of the running mesh) returns
+   `nil, ErrAlreadyRunning` at once and touches nothing. Not a lock: waiting from inside the
+   running mesh would deadlock. Released by the first defer `Run` registers, so it runs last,
+   after `afterRun` and the runtime info reset, on every return path including panics.
+   Then **`cleanUpPreviousRun`** — clears all output ports (no signal build-up between runs), resets
    `RuntimeInfo` and starts the run clock. A mesh is re-runnable. It gets the caller's context,
    without the time-limit deadline.
 1. **Time-limit deadline** — when `TimeLimit > 0`, `Run` wraps the context with

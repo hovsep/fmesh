@@ -43,4 +43,8 @@ var (
 	ErrFailedToDrain = errors.New("failed to drain")
 	// ErrNoComponents is returned when Run is called on a mesh with no components.
 	ErrNoComponents = errors.New("no components found")
+	// ErrAlreadyRunning is returned by Run when the mesh is already running,
+	// on another goroutine or further up the same call stack (a hook or an
+	// activation function calling Run on its own mesh).
+	ErrAlreadyRunning = errors.New("mesh is already running")
 )
