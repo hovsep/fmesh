@@ -219,7 +219,7 @@ run and the next run starts from the configured channel again (still closed: no 
 - **Determinism**: per-boundary batches depend on timing; order within and after a batch follows
   the usual rules.
 - **Delivery** (`deliver`) resolves `Component`/`Port` by name through `InputByName` (so an output
-  port name is "no input port") and puts via `port.PutSignalsContext`, so `OnSignalsAdded` gets
+  port name is "no input port") and puts via `port.PutSignalGroupsContext`, so `OnSignalsAdded` gets
   the run context and a failing hook rolls the port back. Any failure, or a nil `Signals`, stops
   the run with `ErrInboxDeliveryFailed`; the failing message is dropped, the rest stay on the
   channel. An empty group is skipped (no hook call).

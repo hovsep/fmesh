@@ -107,7 +107,7 @@ func TestPort_PutSignals_AfterRefusedPutKeepsOnlyAcceptedSignals(t *testing.T) {
 
 type putCtxKey struct{}
 
-func TestPort_PutSignalsContext(t *testing.T) {
+func TestPort_PutSignalGroupsContext(t *testing.T) {
 	t.Run("hook gets the context", func(t *testing.T) {
 		p := mustInput("in")
 		var seen any
@@ -118,14 +118,14 @@ func TestPort_PutSignalsContext(t *testing.T) {
 			})
 		})
 		ctx := context.WithValue(context.Background(), putCtxKey{}, "run")
-		require.NoError(t, p.PutSignalsContext(ctx, signal.New(1)))
+		require.NoError(t, p.PutSignalGroupsContext(ctx, signal.NewGroup(1)))
 		assert.Equal(t, "run", seen)
 		assert.Equal(t, []any{1}, slices.Collect(p.Signals().Payloads()))
 	})
 
 	t.Run("hook failure rolls back", func(t *testing.T) {
 		p := refusing(mustInput("in"))
-		require.ErrorContains(t, p.PutSignalsContext(context.Background(), signal.New(1)), "refused")
+		require.ErrorContains(t, p.PutSignalGroupsContext(context.Background(), signal.NewGroup(1)), "refused")
 		assert.False(t, p.HasSignals())
 	})
 }
