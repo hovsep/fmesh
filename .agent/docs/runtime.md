@@ -117,8 +117,8 @@ not failures:
 | `ErrWaitKeepingInputs` | `WaitingForInputsKeep` | **kept** for the next cycle (accumulating, e.g. a join waiting for its second operand) |
 
 Both wrap `ErrWaitingForInputs`, so `errors.Is(err, component.ErrWaitingForInputs)` means "waiting,
-either mode". A waiting component's outputs are not flushed, and waiting is not an error under any
-strategy.
+either mode". Waiting is not an error under any strategy. A waiting component's outputs are
+flushed like any activation's: what it wrote before the wait goes out in that cycle's drain.
 
 ## Drain (`drainComponents`)
 
@@ -127,7 +127,7 @@ Runs after every non-final cycle, over activated components in **name order**
 (flushing delivers into downstream inputs, and a single pass would clear them):
 
 1. Clear the inputs of every activated component, except `WaitingForInputsKeep`.
-2. `FlushOutputs` on every activated component, except waiting ones.
+2. `FlushOutputs` on every activated component, waiting ones included.
 
 `Flush` sends **the same `*Signal` pointers** to every connected input, then clears the source —
 only if every delivery succeeded (errors are joined). Flushing a port with no signals or no pipes is
@@ -167,8 +167,11 @@ a no-op.
      stops the run `n` cycles later, not `n+1`.
    - `n` stalled cycles in a row end the run. The error names each waiting component with its empty
      and non-empty input ports, plus a count of components with no input signals.
-   - Waiting components are not drained, so a stalled cycle moves no signals, and the next cycle
-     is identical **as long as activation depends only on inputs**. A waiter that proceeds because
+   - A waiting component's outputs are flushed, so a cycle where a waiter holds signals on a
+     **piped** output port is not stalled either (`anyOutputToFlush`, checked last and only over
+     the activated components; the pending count is taken before the drain and would miss it). A
+     waiter that writes nothing, or only to unpiped ports, moves no signals, and the next cycle is
+     identical **as long as activation depends only on inputs**. A waiter that proceeds because
      of its `State()`, the clock or the outside world is a false positive; so is a hook that swaps
      signals one for one. Waiters that *drop* inputs never count as stalled:
      next cycle they have no input (a natural stop). The pending count alone cannot tell, because

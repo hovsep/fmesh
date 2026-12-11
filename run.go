@@ -268,11 +268,9 @@ func (fm *FMesh) drainComponents(ctx context.Context) error {
 		return fmt.Errorf("%w: %w", ErrFailedToDrain, err)
 	}
 
-	return fm.forEachActivatedComponent(results, func(c *component.Component, activationResult *component.ActivationResult) error {
-		if activationResult.IsWaiting() {
-			return nil
-		}
-
+	// Waiting components are flushed too: what an activation wrote before it
+	// waited is sent now, once, rather than held until a later success.
+	return fm.forEachActivatedComponent(results, func(c *component.Component, _ *component.ActivationResult) error {
 		if err := c.FlushOutputs(ctx); err != nil {
 			return fmt.Errorf("%w: failed to flush outputs of component %q: %w", ErrFailedToDrain, c.Name(), err)
 		}

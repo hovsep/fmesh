@@ -389,3 +389,53 @@ func TestLivelock_EachRunCountsFromZero(t *testing.T) {
 		assert.Equal(t, threshold, ri.Cycles.Len(), "run %d", run)
 	}
 }
+
+func TestLivelock_WaiterWhoseOutputsMoveIsNotStalled(t *testing.T) {
+	// Waiting components are flushed. A waiter that writes before it waits feeds
+	// its downstream, which is progress, so only the cycle limit stops it.
+	talker := testutil.MustComponent("talker",
+		component.WithInputs("in"),
+		component.WithOutputs("out"),
+		component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+			if err := this.OutputByName("out").PutPayloads("still waiting"); err != nil {
+				return err
+			}
+			return component.ErrWaitKeepingInputs
+		}))
+	sink := testutil.MustComponent("sink",
+		component.WithInputs("in"),
+		component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
+	require.NoError(t, talker.OutputByName("out").PipeTo(sink.InputByName("in")))
+
+	fm, err := fmesh.New("talking-waiter", fmesh.WithLivelockThreshold(1), fmesh.WithCyclesLimit(20))
+	require.NoError(t, err)
+	require.NoError(t, fm.AddComponents(talker, sink))
+	require.NoError(t, talker.InputByName("in").PutSignals(signal.New(1)))
+
+	_, err = fm.Run(context.Background())
+
+	require.ErrorIs(t, err, fmesh.ErrReachedMaxAllowedCycles)
+	require.NotErrorIs(t, err, fmesh.ErrLivelockDetected)
+}
+
+func TestLivelock_WaiterWritingToUnpipedPortIsStalled(t *testing.T) {
+	// Flushing an unpiped port moves nothing, so the stall is still caught.
+	writer := testutil.MustComponent("writer",
+		component.WithInputs("in"),
+		component.WithOutputs("out"),
+		component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
+			if err := this.OutputByName("out").PutPayloads("note"); err != nil {
+				return err
+			}
+			return component.ErrWaitKeepingInputs
+		}))
+
+	fm, err := fmesh.New("unpiped-writer")
+	require.NoError(t, err)
+	require.NoError(t, fm.AddComponents(writer))
+	require.NoError(t, writer.InputByName("in").PutSignals(signal.New(1)))
+
+	_, err = fm.Run(context.Background())
+
+	require.ErrorIs(t, err, fmesh.ErrLivelockDetected)
+}
