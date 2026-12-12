@@ -2,42 +2,33 @@ package fmesh
 
 import (
 	"errors"
-	"log"
-	"os"
+	"log/slog"
 )
 
-// Logger returns the mesh logger.
-func (fm *FMesh) Logger() *log.Logger {
+// Logger returns the mesh logger: the one given to WithLogger with the "mesh"
+// attribute added, so it is not the same *slog.Logger that was passed in.
+func (fm *FMesh) Logger() *slog.Logger {
 	return fm.logger
 }
 
-// newDefaultLogger creates a new logger prefixed with mesh name.
-func newDefaultLogger(meshName string) *log.Logger {
-	return log.New(os.Stdout, meshName+": ", log.LstdFlags|log.Lmsgprefix)
+// newDefaultLogger returns the logger a mesh uses when no WithLogger option is
+// given: it discards every record, so a mesh writes nothing unless asked to.
+func newDefaultLogger(meshName string) *slog.Logger {
+	return slog.New(slog.DiscardHandler).With("mesh", meshName)
 }
 
-// IsDebug returns true when debug mode is enabled.
-func (fm *FMesh) IsDebug() bool {
-	return fm.config.Debug
-}
-
-// LogDebug logs a formatted debug message only when debug mode is enabled (no-op otherwise).
-// The format string and args follow fmt.Sprintf conventions.
-func (fm *FMesh) LogDebug(format string, args ...any) {
-	if !fm.IsDebug() {
-		return
-	}
-
-	fm.Logger().Printf("DEBUG: "+format, args...)
-}
-
-// WithLogger is an FMesh option that sets a custom logger.
-func WithLogger(logger *log.Logger) Option {
+// WithLogger is an FMesh option that sets the mesh logger. The mesh adds the
+// "mesh" attribute to it, so pass a base logger, not another mesh's Logger(),
+// or the attribute appears twice. Components without a logger of their own log
+// through it with a "component" attribute added. fmesh logs its own run
+// details (cycles, activation results, panic stacks, stop reasons) at
+// slog.LevelDebug, so a handler at that level shows them.
+func WithLogger(logger *slog.Logger) Option {
 	return func(fm *FMesh) error {
 		if logger == nil {
 			return errors.New("logger cannot be nil")
 		}
-		fm.logger = logger
+		fm.logger = logger.With("mesh", fm.name)
 		return nil
 	}
 }

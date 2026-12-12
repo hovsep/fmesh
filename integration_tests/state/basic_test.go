@@ -34,7 +34,7 @@ func Test_State(t *testing.T) {
 					component.WithDescription("produces some signals"),
 					component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
 						demandRate := this.InputByName("demand_rate").Signals().FirstPayloadOrDefault(1)
-						this.Logger().Println("demand rate= ", demandRate)
+						this.Logger().Info("producing", "demand_rate", demandRate)
 
 						for range demandRate {
 							if err := this.OutputByName("signal_out").PutSignals(signal.New(rand.Int())); err != nil {
@@ -60,7 +60,7 @@ func Test_State(t *testing.T) {
 						}()
 
 						count += this.InputByName("bypass_in").Signals().Len()
-						this.Logger().Println("so far signals observed ", count)
+						this.Logger().Info("signals observed so far", "count", count)
 
 						_ = port.ForwardSignals(context.Background(), this.InputByName("bypass_in"), this.OutputByName("bypass_out"))
 

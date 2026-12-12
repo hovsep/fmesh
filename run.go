@@ -108,7 +108,7 @@ func (fm *FMesh) runStep(ctx context.Context) (bool, error) {
 	var msg Inbound
 	if mustStop {
 		if !fm.canWaitForInbox(stopErr) {
-			fm.logStop(stopErr)
+			fm.logStop(ctx, stopErr)
 			return true, stopErr
 		}
 		m, arrived, err := fm.waitForInbox(ctx, stopErr)
@@ -116,7 +116,7 @@ func (fm *FMesh) runStep(ctx context.Context) (bool, error) {
 			return true, err
 		}
 		if !arrived {
-			fm.logStop(stopErr)
+			fm.logStop(ctx, stopErr)
 			return true, stopErr
 		}
 		msg = m
@@ -214,7 +214,7 @@ func (fm *FMesh) runCycle(ctx context.Context) (err error) {
 		return fmt.Errorf("failed to run cycle: beforeCycle hook failed: %w", err)
 	}
 
-	fm.LogDebug("starting activation cycle #%d", newCycle.Number())
+	fm.logger.DebugContext(ctx, "cycle started", "cycle", newCycle.Number())
 
 	ready, slots := fm.prepareCycle()
 	fm.activate(ctx, ready, slots)

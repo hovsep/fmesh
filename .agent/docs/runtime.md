@@ -240,8 +240,8 @@ Go cannot preempt a goroutine, so:
 - A recovered panic is a `*component.PanicError` with the component name, the panic value and the
   stack.
 - `Error()` is **one line** (`panicked: <value>`), so logs and assertions stay readable. Get the
-  stack with `errors.As` and `StackTrace()`; the run loop's debug hook prints it when `WithDebug` is
-  on.
+  stack with `errors.As` and `StackTrace()`; the run loop's default `AfterCycle` hook logs it (`stack`
+  attribute) when the mesh logger is enabled at `slog.LevelDebug`.
 - `Unwrap` returns the panic value when it is an `error`, so `errors.Is` reaches what was thrown.
 - To build a run error from a cycle, use `cycleFailures`, not `AllErrorsCombined`/
   `AllPanicsCombined` passed to `%w` directly: a nil error in `%w` renders `%!w(<nil>)`.

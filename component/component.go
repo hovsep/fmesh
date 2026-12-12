@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/hovsep/fmesh/internal/plugin"
 	"github.com/hovsep/fmesh/meta"
@@ -21,7 +21,7 @@ type Component struct {
 	f            ActivationFunc
 	attempts     int // activation attempts while f returns an error; 0 or 1 means no retry
 	retryIf      func(ctx context.Context, attempt int, err error) bool
-	logger       *log.Logger
+	logger       *slog.Logger
 	customLogger bool // true when the logger was set explicitly and must not be inherited from the mesh
 	state        State
 	parentMesh   ParentMesh

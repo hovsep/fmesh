@@ -34,6 +34,8 @@ exported or not:
 unless mutation after construction is truly needed. Logger is the one exception:
 `component.WithLogger`/`component.SetLogger` mark the logger custom, and `component.InheritLogger`
 (called by `fmesh.AddComponents`) sets the mesh logger only on components without a custom one.
+Both add the `component` attribute (`logger.With("component", name)`), so `Logger()` never returns
+the exact `*slog.Logger` that was passed in.
 
 ## `*Context` variants
 

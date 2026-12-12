@@ -92,8 +92,9 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
   equivalent:
   - a `BeforeRun` hook that validates mesh structure on every run (empty mesh →
     `ErrNoComponents`; see [runtime.md](runtime.md));
-  - an `AfterCycle` hook (`logActivationResultsInDebug`) that logs each cycle's results, including
-    panic stacks, when debug is on. Debug logging lives there so the scheduler has no logging code.
+  - an `AfterCycle` hook (`logActivationResults`) that logs each cycle's results, including
+    panic stacks, at `slog.LevelDebug`, and skips the loop when the logger is not enabled at that
+    level. Result logging lives there so the scheduler has no logging code.
 - Port hooks fire on every `PutSignals`/`PutPayloads`/`Clear`, including the scheduler's own drain
   forwarding and clearing. Keep them cheap and side-effect-aware. They may fire from concurrent
   activation goroutines, so they must be concurrency-safe around shared state. A failing

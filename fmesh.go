@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"sync/atomic"
 
 	"github.com/hovsep/fmesh/component"
@@ -22,7 +22,7 @@ type FMesh struct {
 	meta        *meta.Meta
 	components  *component.Collection
 	runtimeInfo *RuntimeInfo
-	logger      *log.Logger
+	logger      *slog.Logger
 	config      config
 	hooks       *Hooks
 	plugins     *plugin.Registry[*FMesh]
@@ -136,7 +136,7 @@ func (fm *FMesh) AddComponents(components ...*component.Component) error {
 		}
 	}
 
-	fm.LogDebug("%d components added to mesh", fm.Components().Len())
+	fm.logger.Debug("components added", "added", len(components), "total", fm.Components().Len())
 	return errors.Join(hookErrs...)
 }
 

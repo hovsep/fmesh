@@ -14,9 +14,6 @@ type config struct {
 	// ErrorHandlingStrategy defines how f-mesh will handle errors and panics.
 	ErrorHandlingStrategy ErrorHandlingStrategy
 
-	// Debug enables debug mode, which logs additional detailed information for troubleshooting and analysis.
-	Debug bool
-
 	// CyclesLimit defines the maximum number of activation cycles.
 	// 0 means no limit (use WithUnlimitedCycles to express this explicitly).
 	CyclesLimit int
@@ -135,14 +132,6 @@ func WithTimeLimit(d time.Duration) Option {
 // WithUnlimitedTime is an FMesh option that removes the time limit.
 func WithUnlimitedTime() Option {
 	return func(fm *FMesh) error { fm.config.TimeLimit = 0; return nil }
-}
-
-// WithDebug is an FMesh option that enables or disables debug mode.
-func WithDebug(enabled bool) Option {
-	return func(fm *FMesh) error {
-		fm.config.Debug = enabled
-		return nil
-	}
 }
 
 // WithCyclesHistoryLimit is an FMesh option that sets the maximum number of past cycles
