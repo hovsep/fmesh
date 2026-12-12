@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/hovsep/fmesh/component"
 	"github.com/hovsep/fmesh/cycle"
@@ -38,24 +39,33 @@ func newHooks() *Hooks {
 		beforeRun:        hook.NewGroup[*FMesh]().Add(validateMeshStructure),
 		afterRun:         hook.NewGroup[*FMesh](),
 		beforeCycle:      hook.NewGroup[*CycleContext](),
-		afterCycle:       hook.NewGroup[*CycleContext]().Add(logActivationResultsInDebug),
+		afterCycle:       hook.NewGroup[*CycleContext]().Add(logActivationResults),
 	}
 }
 
-// logActivationResultsInDebug is a default afterCycle hook: in debug mode it
-// logs every recorded activation result, and the stack of each panic, which a
-// PanicError keeps out of its message.
-func logActivationResultsInDebug(_ context.Context, cc *CycleContext) error {
-	fm := cc.FMesh
-	if !fm.IsDebug() {
+// logActivationResults is a default afterCycle hook: when the mesh logger is
+// enabled at slog.LevelDebug it logs every recorded activation result, with
+// the stack of each panic, which a PanicError keeps out of its message. The
+// Enabled check skips the loop for a logger that would drop the records.
+func logActivationResults(ctx context.Context, cc *CycleContext) error {
+	logger := cc.FMesh.logger
+	if !logger.Enabled(ctx, slog.LevelDebug) {
 		return nil
 	}
 	for ar := range cc.Cycle.ActivationResults().All() {
-		fm.LogDebug("activation result for component %s: activated: %t, code: %s, is error: %t, is panic: %t, error: %v",
-			ar.ComponentName(), ar.Activated(), ar.Code(), ar.IsError(), ar.IsPanic(), ar.Err())
-		if panicErr, ok := errors.AsType[*component.PanicError](ar.Err()); ok {
-			fm.LogDebug("stack trace for component %s:\n%s", ar.ComponentName(), panicErr.StackTrace())
+		attrs := []any{
+			"cycle", cc.Cycle.Number(),
+			"component", ar.ComponentName(),
+			"activated", ar.Activated(),
+			"code", ar.Code().String(),
 		}
+		if err := ar.Err(); err != nil {
+			attrs = append(attrs, "error", err)
+		}
+		if panicErr, ok := errors.AsType[*component.PanicError](ar.Err()); ok {
+			attrs = append(attrs, "stack", string(panicErr.StackTrace()))
+		}
+		logger.DebugContext(ctx, "activation result", attrs...)
 	}
 	return nil
 }

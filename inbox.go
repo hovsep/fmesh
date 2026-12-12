@@ -69,9 +69,9 @@ func (fm *FMesh) deliverWaiting(ctx context.Context) error {
 // otherwise stop: nil (nothing activated) or the livelock error.
 func (fm *FMesh) waitForInbox(ctx context.Context, reason error) (Inbound, bool, error) {
 	if reason == nil {
-		fm.LogDebug("idle, waiting for the inbox")
+		fm.logger.DebugContext(ctx, "idle, waiting for the inbox")
 	} else {
-		fm.LogDebug("waiting for the inbox instead of stopping: %s", reason)
+		fm.logger.DebugContext(ctx, "waiting for the inbox instead of stopping", "reason", reason)
 	}
 	select {
 	case msg, ok := <-fm.inbox:

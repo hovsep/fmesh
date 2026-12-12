@@ -2,8 +2,7 @@ package component
 
 import (
 	"context"
-	"io"
-	"log"
+	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,14 +42,14 @@ func TestNewComponent(t *testing.T) {
 			args: args{
 				name: "with-logger",
 				opts: []Option{
-					WithLogger(log.New(io.Discard, "custom-prefix:", log.LstdFlags|log.Lmsgprefix)),
+					WithLogger(slog.New(slog.DiscardHandler)),
 				},
 			},
 			assertions: func(t *testing.T, c *Component, err error) {
 				require.NoError(t, err)
 				assert.NotNil(t, c)
 				assert.NotNil(t, c.Logger())
-				assert.Equal(t, "custom-prefix:", c.Logger().Prefix())
+				assert.True(t, c.customLogger, "a logger set by WithLogger must not be replaced by the mesh logger")
 			},
 		},
 		{

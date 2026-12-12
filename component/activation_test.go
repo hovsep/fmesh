@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -184,7 +185,7 @@ func TestComponent_MaybeActivate(t *testing.T) {
 					WithInputs("i1"),
 					WithOutputs("o1"),
 					WithActivationFunc(func(_ context.Context, this *Component) error {
-						this.Logger().Println("This must not be logged, as component must not activate")
+						this.Logger().Info("This must not be logged, as component must not activate")
 						return nil
 					}),
 				)
@@ -202,7 +203,7 @@ func TestComponent_MaybeActivate(t *testing.T) {
 				c, err := New("c1",
 					WithInputs("i1"),
 					WithActivationFunc(func(_ context.Context, this *Component) error {
-						this.Logger().Println("This line must be logged")
+						this.Logger().Info("This line must be logged")
 						return errors.New("test error")
 					}),
 				)
@@ -213,7 +214,7 @@ func TestComponent_MaybeActivate(t *testing.T) {
 			wantActivationResult: NewActivationResult("c1", ActivationCodeReturnedError, errors.New("component returned an error: test error")),
 			loggerAssertions: func(t *testing.T, output []byte) {
 				assert.NotEmpty(t, output)
-				assert.Contains(t, string(output), "c1: This line must be logged")
+				assert.Contains(t, string(output), `msg="This line must be logged" component=c1`)
 			},
 		},
 	}
@@ -222,7 +223,7 @@ func TestComponent_MaybeActivate(t *testing.T) {
 			var loggerOutput bytes.Buffer
 
 			component := tt.getComponent()
-			component.Logger().SetOutput(&loggerOutput)
+			require.NoError(t, component.SetLogger(slog.New(slog.NewTextHandler(&loggerOutput, nil))))
 
 			gotActivationResult := component.MaybeActivate(context.Background())
 			assert.Equal(t, tt.wantActivationResult.Activated(), gotActivationResult.Activated())

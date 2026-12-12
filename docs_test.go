@@ -166,6 +166,7 @@ func TestDocs_NoRemovedMethodNames(t *testing.T) {
 		"AddLabel", "AddLabels", "SetLabels", "ClearLabels", "RemoveLabels",
 		"AddScalar", "AddScalars", "SetScalars", "ClearScalars", "RemoveScalars",
 		"PayloadOrNil",
+		"WithDebug", "IsDebug", "LogDebug",
 		"HasChainableErr", "ChainableErr",
 		"GetName",
 		"SetLabelOnEach", "SetScalarOnEach",
@@ -300,7 +301,8 @@ var docsExternalNames = map[string]bool{
 	"Clone": true, "Min": true, "Collect": true, // maps / slices
 	"Load": true,                                    // sync/atomic
 	"Exit": true, "Getenv": true, "WriteFile": true, // os
-	"NewRequestWithContext": true, // net/http
+	"NewRequestWithContext": true,                                                           // net/http
+	"NewTextHandler":        true, "Debug": true, "InfoContext": true, "ErrorContext": true, // log/slog
 	// the diagram exporters live in their own module (fmesh-export); the wiki shows their entry points
 	"ExportCycles": true, "WithCycles": true,
 	// the exporters and their export.Exporter interface live in fmesh-export (701)

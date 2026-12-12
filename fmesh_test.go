@@ -1,11 +1,11 @@
 package fmesh
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log"
+	"log/slog"
 	"runtime"
 	"slices"
 	"testing"
@@ -243,37 +243,6 @@ func TestWithUnlimitedTime(t *testing.T) {
 	assert.Equal(t, time.Duration(0), fm.config.TimeLimit)
 }
 
-func TestWithDebug(t *testing.T) {
-	tests := []struct {
-		name       string
-		enabled    bool
-		assertions func(t *testing.T, fm *FMesh)
-	}{
-		{
-			name:    "enables debug",
-			enabled: true,
-			assertions: func(t *testing.T, fm *FMesh) {
-				assert.True(t, fm.config.Debug)
-			},
-		},
-		{
-			name:    "disables debug",
-			enabled: false,
-			assertions: func(t *testing.T, fm *FMesh) {
-				assert.False(t, fm.config.Debug)
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := mustNewFMesh("fm1", WithDebug(tt.enabled))
-			if tt.assertions != nil {
-				tt.assertions(t, got)
-			}
-		})
-	}
-}
-
 func TestWithCyclesHistoryLimit(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -328,38 +297,28 @@ func TestCyclesHistoryLimitDefault(t *testing.T) {
 }
 
 func TestWithLogger(t *testing.T) {
-	customLogger := log.New(io.Discard, "test", log.LstdFlags)
-	tests := []struct {
-		name       string
-		logger     *log.Logger
-		assertions func(t *testing.T, fm *FMesh, err error)
-	}{
-		{
-			name:   "sets custom logger",
-			logger: customLogger,
-			assertions: func(t *testing.T, fm *FMesh, err error) {
-				require.NoError(t, err)
-				assert.NotNil(t, fm)
-				assert.Equal(t, customLogger, fm.Logger())
-			},
-		},
-		{
-			name:   "logger must not be nil",
-			logger: nil,
-			assertions: func(t *testing.T, fm *FMesh, err error) {
-				require.Error(t, err)
-				assert.Nil(t, fm)
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := New("fm1", WithLogger(tt.logger))
-			if tt.assertions != nil {
-				tt.assertions(t, got, err)
-			}
-		})
-	}
+	t.Run("adds the mesh attribute", func(t *testing.T) {
+		var out bytes.Buffer
+		fm, err := New("fm1", WithLogger(slog.New(slog.NewTextHandler(&out, nil))))
+		require.NoError(t, err)
+		fm.Logger().Info("hello")
+		assert.Contains(t, out.String(), `msg=hello mesh=fm1`)
+	})
+	t.Run("logger must not be nil", func(t *testing.T) {
+		fm, err := New("fm1", WithLogger(nil))
+		require.Error(t, err)
+		assert.Nil(t, fm)
+	})
+}
+
+func TestNew_DefaultLoggerDiscards(t *testing.T) {
+	fm := mustNewFMesh("quiet")
+	assert.False(t, fm.Logger().Enabled(context.Background(), slog.LevelError),
+		"a mesh without WithLogger must not write anywhere, not even errors")
+
+	c := mustNewComponent("c", component.WithActivationFunc(noOpActivationFunc))
+	assert.False(t, c.Logger().Enabled(context.Background(), slog.LevelError),
+		"a component outside a mesh must not write anywhere either")
 }
 
 func TestFMesh_AddComponents(t *testing.T) {
@@ -1276,20 +1235,23 @@ func TestFMesh_Run_ValidatesOnEveryRun(t *testing.T) {
 }
 
 func TestFMesh_AddComponents_LoggerInheritance(t *testing.T) {
-	meshLogger := log.New(io.Discard, "mesh: ", 0)
-	customLogger := log.New(io.Discard, "custom: ", 0)
-
-	fm := mustNewFMesh("logger-inheritance", WithLogger(meshLogger))
+	var meshOut, customOut bytes.Buffer
+	fm := mustNewFMesh("logger-inheritance", WithLogger(slog.New(slog.NewTextHandler(&meshOut, nil))))
 
 	defaultLoggerComponent := mustNewComponent("plain", component.WithActivationFunc(noOpActivationFunc))
 	customLoggerComponent := mustNewComponent("custom",
 		component.WithActivationFunc(noOpActivationFunc),
-		component.WithLogger(customLogger))
+		component.WithLogger(slog.New(slog.NewTextHandler(&customOut, nil))))
 
 	require.NoError(t, fm.AddComponents(defaultLoggerComponent, customLoggerComponent))
 
-	assert.Same(t, meshLogger, defaultLoggerComponent.Logger(), "component without custom logger must inherit the mesh logger")
-	assert.Same(t, customLogger, customLoggerComponent.Logger(), "custom logger must not be overridden")
+	defaultLoggerComponent.Logger().Info("from plain")
+	customLoggerComponent.Logger().Info("from custom")
+
+	assert.Contains(t, meshOut.String(), `msg="from plain" mesh=logger-inheritance component=plain`,
+		"component without custom logger must inherit the mesh logger, with both names as attributes")
+	assert.NotContains(t, meshOut.String(), "from custom", "custom logger must not be overridden")
+	assert.Contains(t, customOut.String(), `msg="from custom" component=custom`)
 }
 
 func TestFMesh_WithMetaOption(t *testing.T) {

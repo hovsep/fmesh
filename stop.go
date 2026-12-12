@@ -60,11 +60,11 @@ func (fm *FMesh) stop(err error) (bool, error) {
 }
 
 // logStop logs why the run is ending. A nil err is a natural stop.
-func (fm *FMesh) logStop(err error) {
+func (fm *FMesh) logStop(ctx context.Context, err error) {
 	if err == nil {
-		fm.LogDebug("going to stop naturally")
+		fm.logger.DebugContext(ctx, "stopping naturally")
 	} else {
-		fm.LogDebug("going to stop: %s", err)
+		fm.logger.DebugContext(ctx, "stopping", "reason", err)
 	}
 }
 
