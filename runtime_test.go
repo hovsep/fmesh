@@ -190,7 +190,7 @@ func Test_MultipleRun(t *testing.T) {
 		afterCycleCount := 0
 
 		fm := mustNewFMesh("test fm")
-		fm.SetupHooks(func(h *Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 			h.BeforeRun(func(_ context.Context, fm *FMesh) error {
 				beforeRunCount++
 				return nil
@@ -207,7 +207,7 @@ func Test_MultipleRun(t *testing.T) {
 				afterCycleCount++
 				return nil
 			})
-		})
+		}))
 		require.NoError(t, fm.AddComponents(
 			mustNewComponent("simple",
 				component.WithInputs("in"),
@@ -312,7 +312,7 @@ func Test_MultipleRun(t *testing.T) {
 			// the retained history must never exceed the limit between cycles.
 			var maxObservedLen int
 			var observedCycles int
-			fm.SetupHooks(func(h *Hooks) {
+			require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 				h.AfterCycle(func(_ context.Context, ctx *CycleContext) error {
 					observedCycles++
 					if l := ctx.FMesh.runtimeInfo.Cycles.Len(); l > maxObservedLen {
@@ -320,7 +320,7 @@ func Test_MultipleRun(t *testing.T) {
 					}
 					return nil
 				})
-			})
+			}))
 
 			require.NoError(t, fm.ComponentByName("repeater").InputByName("in").PutSignals(signal.New(5)))
 			runResult, err := fm.Run(context.Background())
@@ -432,7 +432,7 @@ func Test_MultipleRun(t *testing.T) {
 		}
 
 		var panickedRun *RuntimeInfo
-		fm.SetupHooks(func(h *Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 			h.AfterRun(func(_ context.Context, mesh *FMesh) error {
 				if panickedRun == nil {
 					panickedRun = mesh.runtimeInfo
@@ -440,7 +440,7 @@ func Test_MultipleRun(t *testing.T) {
 				}
 				return nil
 			})
-		})
+		}))
 
 		seed()
 		require.PanicsWithValue(t, "after run exploded", func() {
@@ -643,14 +643,14 @@ func Test_RunGuard(t *testing.T) {
 
 		var innerRI *RuntimeInfo
 		var innerErr error
-		fm.SetupHooks(func(h *Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 			h.BeforeCycle(func(ctx context.Context, cc *CycleContext) error {
 				if cc.Cycle.Number() == 1 {
 					innerRI, innerErr = cc.FMesh.Run(ctx)
 				}
 				return nil
 			})
-		})
+		}))
 
 		ri, err := fm.Run(context.Background())
 		require.NoError(t, err)
@@ -677,7 +677,7 @@ func Test_RunGuard(t *testing.T) {
 		fm, seed := guardMesh(t, noop)
 		failOnce := errors.New("before run failed")
 		failed := false
-		fm.SetupHooks(func(h *Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 			h.BeforeRun(func(context.Context, *FMesh) error {
 				if !failed {
 					failed = true
@@ -685,7 +685,7 @@ func Test_RunGuard(t *testing.T) {
 				}
 				return nil
 			})
-		})
+		}))
 		seed()
 
 		_, err := fm.Run(context.Background())
@@ -701,7 +701,7 @@ func Test_RunGuard(t *testing.T) {
 		out := fm.ComponentByName("c").OutputByName("out")
 		failClear := errors.New("clear failed")
 		failed := false
-		out.SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, out.SetupHooks(func(h *port.Hooks) {
 			h.OnClear(func(context.Context, *port.ClearContext) error {
 				if !failed {
 					failed = true
@@ -709,7 +709,7 @@ func Test_RunGuard(t *testing.T) {
 				}
 				return nil
 			})
-		})
+		}))
 		mustPutSignals(out, signal.New("left over"))
 		seed()
 
@@ -724,7 +724,7 @@ func Test_RunGuard(t *testing.T) {
 	t.Run("guard is released after an AfterRun hook panics", func(t *testing.T) {
 		fm, seed := guardMesh(t, noop)
 		panicked := false
-		fm.SetupHooks(func(h *Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 			h.AfterRun(func(context.Context, *FMesh) error {
 				if !panicked {
 					panicked = true
@@ -732,7 +732,7 @@ func Test_RunGuard(t *testing.T) {
 				}
 				return nil
 			})
-		})
+		}))
 		seed()
 
 		require.PanicsWithValue(t, "after run exploded", func() {

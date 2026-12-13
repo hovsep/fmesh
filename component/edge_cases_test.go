@@ -121,9 +121,9 @@ func TestActivationResultCode_String(t *testing.T) {
 func TestComponent_FlushOutputs_ReportsARefusedDelivery(t *testing.T) {
 	src := mustNew("src", WithOutputs("out"))
 	dst := mustNew("dst", WithInputs("in"))
-	dst.InputByName("in").SetupHooks(func(h *port.Hooks) {
+	require.NoError(t, dst.InputByName("in").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error { return errors.New("refused") })
-	})
+	}))
 	require.NoError(t, src.OutputByName("out").PipeTo(dst.InputByName("in")))
 	require.NoError(t, src.OutputByName("out").PutSignals(signal.New(1)))
 

@@ -208,9 +208,9 @@ func TestInbox_DeliveryFailures(t *testing.T) {
 
 			fm, got := newInboxMesh(t, inbox)
 			afterRun := false
-			fm.SetupHooks(func(h *Hooks) {
+			require.NoError(t, fm.SetupHooks(func(h *Hooks) {
 				h.AfterRun(func(context.Context, *FMesh) error { afterRun = true; return nil })
-			})
+			}))
 
 			_, err := fm.Run(context.Background())
 			require.ErrorIs(t, err, ErrInboxDeliveryFailed)
@@ -232,12 +232,12 @@ func TestInbox_OnSignalsAddedGetsTheRunContext(t *testing.T) {
 
 		fm, _ := newInboxMesh(t, inbox)
 		var seen any
-		fm.ComponentByName("double").InputByName("in").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, fm.ComponentByName("double").InputByName("in").SetupHooks(func(h *port.Hooks) {
 			h.OnSignalsAdded(func(ctx context.Context, _ *port.SignalsAddedContext) error {
 				seen = ctx.Value(inboxCtxKey{})
 				return nil
 			})
-		})
+		}))
 
 		_, err := fm.Run(context.WithValue(context.Background(), inboxCtxKey{}, "run"))
 		require.NoError(t, err)
@@ -251,9 +251,9 @@ func TestInbox_OnSignalsAddedGetsTheRunContext(t *testing.T) {
 		fm, _ := newInboxMesh(t, inbox)
 		in := fm.ComponentByName("double").InputByName("in")
 		boom := errors.New("boom")
-		in.SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, in.SetupHooks(func(h *port.Hooks) {
 			h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error { return boom })
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 		require.ErrorIs(t, err, ErrInboxDeliveryFailed)
@@ -269,9 +269,9 @@ func TestInbox_EmptyGroupDeliversNothing(t *testing.T) {
 
 	fm, got := newInboxMesh(t, inbox)
 	hookCalls := 0
-	fm.ComponentByName("double").InputByName("in").SetupHooks(func(h *port.Hooks) {
+	require.NoError(t, fm.ComponentByName("double").InputByName("in").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error { hookCalls++; return nil })
-	})
+	}))
 	_, err := fm.Run(context.Background())
 	require.NoError(t, err)
 	assert.Empty(t, *got)

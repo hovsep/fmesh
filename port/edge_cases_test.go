@@ -13,9 +13,11 @@ import (
 )
 
 func refusing(p *Port) *Port {
-	p.SetupHooks(func(h *Hooks) {
+	if err := p.SetupHooks(func(h *Hooks) {
 		h.OnSignalsAdded(func(context.Context, *SignalsAddedContext) error { return errors.New("refused") })
-	})
+	}); err != nil {
+		panic(err)
+	}
 	return p
 }
 
@@ -32,17 +34,17 @@ func TestPort_PutSignalGroups_PropagatesHookFailure(t *testing.T) {
 
 func TestPort_Clear_PropagatesHookFailure(t *testing.T) {
 	p := mustInput("in")
-	p.SetupHooks(func(h *Hooks) {
+	require.NoError(t, p.SetupHooks(func(h *Hooks) {
 		h.OnClear(func(context.Context, *ClearContext) error { return errors.New("sticky") })
-	})
+	}))
 	require.ErrorContains(t, p.Clear(context.Background()), "onClear hook failed")
 }
 
 func TestPort_PipeTo_PropagatesOutboundHookFailure(t *testing.T) {
 	out := mustOutput("out")
-	out.SetupHooks(func(h *Hooks) {
+	require.NoError(t, out.SetupHooks(func(h *Hooks) {
 		h.OnOutboundPipe(func(context.Context, *OutboundPipeContext) error { return errors.New("no wiring") })
-	})
+	}))
 	require.ErrorContains(t, out.PipeTo(mustInput("in")), "onOutboundPipe hook failed")
 }
 
@@ -84,14 +86,14 @@ func TestGroup_OwnMetadata(t *testing.T) {
 func TestPort_PutSignals_AfterRefusedPutKeepsOnlyAcceptedSignals(t *testing.T) {
 	p := mustInput("in")
 	refuse := false
-	p.SetupHooks(func(h *Hooks) {
+	require.NoError(t, p.SetupHooks(func(h *Hooks) {
 		h.OnSignalsAdded(func(context.Context, *SignalsAddedContext) error {
 			if refuse {
 				return errors.New("refused")
 			}
 			return nil
 		})
-	})
+	}))
 	require.NoError(t, p.PutPayloads(1))
 	require.NoError(t, p.PutPayloads(2)) // grows the array: spare capacity from here on
 	before := p.Signals()
@@ -111,12 +113,12 @@ func TestPort_PutSignalGroupsContext(t *testing.T) {
 	t.Run("hook gets the context", func(t *testing.T) {
 		p := mustInput("in")
 		var seen any
-		p.SetupHooks(func(h *Hooks) {
+		require.NoError(t, p.SetupHooks(func(h *Hooks) {
 			h.OnSignalsAdded(func(ctx context.Context, _ *SignalsAddedContext) error {
 				seen = ctx.Value(putCtxKey{})
 				return nil
 			})
-		})
+		}))
 		ctx := context.WithValue(context.Background(), putCtxKey{}, "run")
 		require.NoError(t, p.PutSignalGroupsContext(ctx, signal.NewGroup(1)))
 		assert.Equal(t, "run", seen)

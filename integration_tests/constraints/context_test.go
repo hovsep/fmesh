@@ -152,12 +152,12 @@ func TestRun_TimeLimitCountsFromTheDeadline(t *testing.T) {
 			return ctx.Err()
 		}, fmesh.WithTimeLimit(timeLimit), fmesh.WithUnlimitedCycles())
 
-		fm.ComponentByName("counter").OutputByName("out").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, fm.ComponentByName("counter").OutputByName("out").SetupHooks(func(h *port.Hooks) {
 			h.OnClear(func(context.Context, *port.ClearContext) error {
 				time.Sleep(timeLimit / 2)
 				return nil
 			})
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 
@@ -195,7 +195,7 @@ func TestRun_HooksReceiveTheRunContext(t *testing.T) {
 			require.True(t, carries(ctx), "activation function must receive the run context")
 			return this.OutputByName("out").PutSignals(signal.New(1))
 		}))
-	c.SetupHooks(func(h *component.Hooks) {
+	require.NoError(t, c.SetupHooks(func(h *component.Hooks) {
 		h.BeforeActivation(func(ctx context.Context, _ *component.Component) error {
 			got.beforeActivation.Store(carries(ctx))
 			return nil
@@ -204,12 +204,12 @@ func TestRun_HooksReceiveTheRunContext(t *testing.T) {
 			got.afterActivation.Store(carries(ctx))
 			return nil
 		})
-	})
+	}))
 
 	fm, err := fmesh.New("hooks-ctx")
 	require.NoError(t, err)
 	require.NoError(t, fm.AddComponents(c))
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(ctx context.Context, _ *fmesh.FMesh) error {
 			got.beforeRun.Store(carries(ctx))
 			return nil
@@ -226,7 +226,7 @@ func TestRun_HooksReceiveTheRunContext(t *testing.T) {
 			got.afterCycle.Store(carries(ctx))
 			return nil
 		})
-	})
+	}))
 	require.NoError(t, c.InputByName("in").PutSignals(signal.New(1)))
 
 	_, err = fm.Run(ctx)
@@ -249,14 +249,14 @@ func TestRun_HookCancellationMidRun(t *testing.T) {
 		defer cancel()
 
 		fm := counterMesh(t, &activations, nil, fmesh.WithUnlimitedCycles(), fmesh.WithUnlimitedTime())
-		fm.SetupHooks(func(h *fmesh.Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 			h.AfterCycle(func(_ context.Context, cc *fmesh.CycleContext) error {
 				if cc.Cycle.Number() >= 3 {
 					cancel()
 				}
 				return nil
 			})
-		})
+		}))
 
 		_, err := fm.Run(ctx)
 
@@ -296,12 +296,12 @@ func TestRun_CancellationBetweenActivationAndDrainIsRestartable(t *testing.T) {
 	defer cancelFirst()
 	// The hook stays registered for both runs, but it only ever cancels the
 	// first run's context; canceling it again during the second run is a no-op.
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.AfterCycle(func(context.Context, *fmesh.CycleContext) error {
 			cancelFirst()
 			return nil
 		})
-	})
+	}))
 
 	_, err = fm.Run(firstCtx)
 	require.ErrorIs(t, err, fmesh.ErrRunCanceled)

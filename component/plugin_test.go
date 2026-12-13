@@ -125,7 +125,7 @@ func (pp PricePlugin) Init(c *Component) error {
 	_ = c.AddOutputs("price_out")
 
 	// Plug in to component via hooks
-	c.SetupHooks(func(hooks *Hooks) {
+	if err := c.SetupHooks(func(hooks *Hooks) {
 		// Mutate state
 		hooks.OnCreation(func(_ context.Context, this *Component) error {
 			this.State().Set("base_price", 77.5)
@@ -141,7 +141,9 @@ func (pp PricePlugin) Init(c *Component) error {
 			}
 			return this.OutputByName("price_out").PutPayloads(999.0, 1.0, 0.1)
 		})
-	})
+	}); err != nil {
+		return err
+	}
 
 	// Modify metadata
 	c.Meta().Set("plugin/price/version", "v1.2.4")

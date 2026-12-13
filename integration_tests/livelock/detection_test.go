@@ -107,7 +107,7 @@ func TestLivelock_NoFalsePositiveWhileAccumulating(t *testing.T) {
 	require.NoError(t, collector.InputByName("in").PutSignals(signal.New(0)))
 
 	fed := 1
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeCycle(func(_ context.Context, _ *fmesh.CycleContext) error {
 			if fed < needed {
 				fed++
@@ -115,7 +115,7 @@ func TestLivelock_NoFalsePositiveWhileAccumulating(t *testing.T) {
 			}
 			return nil
 		})
-	})
+	}))
 
 	_, err = fm.Run(context.Background())
 

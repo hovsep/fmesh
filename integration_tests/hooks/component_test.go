@@ -32,7 +32,7 @@ func componentWith(t *testing.T, af component.ActivationFunc, hooks func(*compon
 		component.WithOutputs("out"),
 		component.WithActivationFunc(af))
 	if hooks != nil {
-		c.SetupHooks(hooks)
+		require.NoError(t, c.SetupHooks(hooks))
 	}
 	return c
 }
@@ -181,12 +181,12 @@ func TestComponentHooks_AccumulateInRegistrationOrder(t *testing.T) {
 				return nil
 			})
 		})
-	c.SetupHooks(func(h *component.Hooks) {
+	require.NoError(t, c.SetupHooks(func(h *component.Hooks) {
 		h.BeforeActivation(func(context.Context, *component.Component) error {
 			log.add("third")
 			return nil
 		})
-	})
+	}))
 
 	require.NoError(t, c.InputByName("in").PutSignals(signal.New(1)))
 	c.MaybeActivate(context.Background())
@@ -219,7 +219,7 @@ func TestComponentHooks_FireForEveryComponentInAMeshRun(t *testing.T) {
 	var log recorder
 
 	track := func(c *component.Component) *component.Component {
-		return c.SetupHooks(func(h *component.Hooks) {
+		require.NoError(t, c.SetupHooks(func(h *component.Hooks) {
 			h.BeforeActivation(func(_ context.Context, this *component.Component) error {
 				log.add(this.Name() + ":before")
 				return nil
@@ -228,7 +228,8 @@ func TestComponentHooks_FireForEveryComponentInAMeshRun(t *testing.T) {
 				log.add(activation.Component.Name() + ":after")
 				return nil
 			})
-		})
+		}))
+		return c
 	}
 
 	producer := track(testutil.MustComponent("producer",

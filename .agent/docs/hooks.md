@@ -22,9 +22,11 @@ port's five groups and every component's three.
 Each `After` hook runs even when its `Before` hook failed: `AfterRun`, `AfterCycle` and
 `AfterActivation` are `finally` blocks.
 
-Registration is chainable and goes through `SetupHooks(func(*Hooks))` closures (or the
-`component.WithHooks` option). The `Hooks` structs' fields are unexported, so closures are the only
-registration path.
+Registration goes through `SetupHooks(func(*Hooks)) error` closures, or the `WithHooks` construction
+option that `fmesh`, `component` and `port` each have. The `Hooks` structs' fields are unexported, so
+closures are the only registration path. `SetupHooks` fails with `ErrStructureLocked` while the mesh
+runs (hooks fire on the run goroutine and activations, so a registration then would race); the
+`With*Hooks` options never fail.
 
 ## Context is the first argument, never a struct field
 

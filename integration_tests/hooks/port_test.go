@@ -22,14 +22,14 @@ func TestPortHooks_OnSignalsAdded(t *testing.T) {
 	var calls, lastBatch int
 	var portName string
 
-	p := testutil.MustInputPort("data").SetupHooks(func(h *port.Hooks) {
+	p := testutil.MustInputPort("data", port.WithHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(_ context.Context, added *port.SignalsAddedContext) error {
 			calls++
 			lastBatch = len(added.SignalsAdded)
 			portName = added.Port.Name()
 			return nil
 		})
-	})
+	}))
 
 	require.NoError(t, p.PutSignals(signal.New(1)))
 	require.NoError(t, p.PutSignals(signal.New(2), signal.New(3)))
@@ -42,11 +42,11 @@ func TestPortHooks_OnSignalsAdded(t *testing.T) {
 }
 
 func TestPortHooks_OnSignalsAddedFailureRollsBackThePort(t *testing.T) {
-	p := testutil.MustInputPort("data").SetupHooks(func(h *port.Hooks) {
+	p := testutil.MustInputPort("data", port.WithHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error {
 			return errors.New("rejected")
 		})
-	})
+	}))
 
 	err := p.PutSignals(signal.New(1))
 
@@ -57,13 +57,13 @@ func TestPortHooks_OnSignalsAddedFailureRollsBackThePort(t *testing.T) {
 func TestPortHooks_OnClear(t *testing.T) {
 	var calls, cleared int
 
-	p := testutil.MustInputPort("data").SetupHooks(func(h *port.Hooks) {
+	p := testutil.MustInputPort("data", port.WithHooks(func(h *port.Hooks) {
 		h.OnClear(func(_ context.Context, ctx *port.ClearContext) error {
 			calls++
 			cleared = ctx.SignalsCleared
 			return nil
 		})
-	})
+	}))
 
 	require.NoError(t, p.PutSignals(signal.New(1), signal.New(2)))
 	require.NoError(t, p.Clear(context.Background()))
@@ -77,18 +77,18 @@ func TestPortHooks_OnClear(t *testing.T) {
 func TestPortHooks_PipeHooksFireOnBothEnds(t *testing.T) {
 	var outbound, inbound []string
 
-	source := testutil.MustOutputPort("out").SetupHooks(func(h *port.Hooks) {
+	source := testutil.MustOutputPort("out", port.WithHooks(func(h *port.Hooks) {
 		h.OnOutboundPipe(func(_ context.Context, pipe *port.OutboundPipeContext) error {
 			outbound = append(outbound, pipe.SourcePort.Name()+"->"+pipe.DestinationPort.Name())
 			return nil
 		})
-	})
-	dest1 := testutil.MustInputPort("in1").SetupHooks(func(h *port.Hooks) {
+	}))
+	dest1 := testutil.MustInputPort("in1", port.WithHooks(func(h *port.Hooks) {
 		h.OnInboundPipe(func(_ context.Context, pipe *port.InboundPipeContext) error {
 			inbound = append(inbound, pipe.SourcePort.Name()+"->"+pipe.DestinationPort.Name())
 			return nil
 		})
-	})
+	}))
 	dest2 := testutil.MustInputPort("in2")
 
 	require.NoError(t, source.PipeTo(dest1, dest2))
@@ -102,9 +102,9 @@ func TestPortHooks_PipeHooksFireOnBothEnds(t *testing.T) {
 func TestPortHooks_FailingPipeHookRemovesThatPipe(t *testing.T) {
 	source := testutil.MustOutputPort("out")
 	ok := testutil.MustInputPort("ok")
-	rejecting := testutil.MustInputPort("rejecting").SetupHooks(func(h *port.Hooks) {
+	rejecting := testutil.MustInputPort("rejecting", port.WithHooks(func(h *port.Hooks) {
 		h.OnInboundPipe(func(context.Context, *port.InboundPipeContext) error { return errors.New("no") })
-	})
+	}))
 
 	require.ErrorContains(t, source.PipeTo(ok, rejecting), "onInboundPipe hook failed")
 
@@ -114,7 +114,7 @@ func TestPortHooks_FailingPipeHookRemovesThatPipe(t *testing.T) {
 func TestPortHooks_MultipleHooksRunInRegistrationOrder(t *testing.T) {
 	var log recorder
 
-	p := testutil.MustInputPort("data").SetupHooks(func(h *port.Hooks) {
+	p := testutil.MustInputPort("data", port.WithHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error {
 			log.add("first")
 			return nil
@@ -123,7 +123,7 @@ func TestPortHooks_MultipleHooksRunInRegistrationOrder(t *testing.T) {
 			log.add("second")
 			return nil
 		})
-	})
+	}))
 
 	require.NoError(t, p.PutSignals(signal.New(1)))
 
@@ -144,12 +144,12 @@ func TestPortHooks_FireDuringDelivery(t *testing.T) {
 		component.WithInputs("in"),
 		component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
 
-	consumer.InputByName("in").SetupHooks(func(h *port.Hooks) {
+	require.NoError(t, consumer.InputByName("in").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error {
 			deliveries++
 			return nil
 		})
-	})
+	}))
 
 	fm := testutil.MustFMesh("delivery")
 	require.NoError(t, fm.AddComponents(producer, consumer))
@@ -181,7 +181,7 @@ func TestPortHooks_OnSignalsDeliveredNamesBothEnds(t *testing.T) {
 		component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
 
 	var hasDeadline bool
-	producer.OutputByName("out").SetupHooks(func(h *port.Hooks) {
+	require.NoError(t, producer.OutputByName("out").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsDelivered(func(ctx context.Context, d *port.SignalsDeliveredContext) error {
 			_, hasDeadline = ctx.Deadline()
 			edges = append(edges, edge{
@@ -190,7 +190,7 @@ func TestPortHooks_OnSignalsDeliveredNamesBothEnds(t *testing.T) {
 			})
 			return nil
 		})
-	})
+	}))
 
 	fm := testutil.MustFMesh("delivery")
 	require.NoError(t, fm.AddComponents(producer, left, right))
@@ -224,18 +224,18 @@ func TestPortHooks_DeliveredFiresAfterTheDestinationAccepted(t *testing.T) {
 		component.WithInputs("in"),
 		component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
 
-	consumer.InputByName("in").SetupHooks(func(h *port.Hooks) {
+	require.NoError(t, consumer.InputByName("in").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error {
 			log.add("added")
 			return nil
 		})
-	})
-	producer.OutputByName("out").SetupHooks(func(h *port.Hooks) {
+	}))
+	require.NoError(t, producer.OutputByName("out").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsDelivered(func(context.Context, *port.SignalsDeliveredContext) error {
 			log.add("delivered")
 			return nil
 		})
-	})
+	}))
 
 	fm := testutil.MustFMesh("ordering")
 	require.NoError(t, fm.AddComponents(producer, consumer))
@@ -251,9 +251,9 @@ func TestPortHooks_DeliveredFiresAfterTheDestinationAccepted(t *testing.T) {
 func TestPortHooks_FailuresDuringTheDrainFailTheRun(t *testing.T) {
 	t.Run("a refusing OnClear on an input", func(t *testing.T) {
 		fm := twoCycleMesh(t)
-		fm.ComponentByName("producer").InputByName("in").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, fm.ComponentByName("producer").InputByName("in").SetupHooks(func(h *port.Hooks) {
 			h.OnClear(func(context.Context, *port.ClearContext) error { return errors.New("sticky") })
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 
@@ -263,9 +263,9 @@ func TestPortHooks_FailuresDuringTheDrainFailTheRun(t *testing.T) {
 
 	t.Run("a refusing OnSignalsAdded on the destination", func(t *testing.T) {
 		fm := twoCycleMesh(t)
-		fm.ComponentByName("consumer").InputByName("in").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, fm.ComponentByName("consumer").InputByName("in").SetupHooks(func(h *port.Hooks) {
 			h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error { return errors.New("refused") })
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 
@@ -276,9 +276,9 @@ func TestPortHooks_FailuresDuringTheDrainFailTheRun(t *testing.T) {
 	t.Run("a refusing OnClear on an output fails before the first cycle", func(t *testing.T) {
 		// Outputs are cleared when a run starts, so this one never gets going.
 		fm := twoCycleMesh(t)
-		fm.ComponentByName("producer").OutputByName("out").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, fm.ComponentByName("producer").OutputByName("out").SetupHooks(func(h *port.Hooks) {
 			h.OnClear(func(context.Context, *port.ClearContext) error { return errors.New("sticky") })
-		})
+		}))
 
 		ri, err := fm.Run(context.Background())
 

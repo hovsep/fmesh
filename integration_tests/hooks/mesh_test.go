@@ -44,7 +44,7 @@ func TestMeshHooks_RunAndCycleLifecycle(t *testing.T) {
 	var cycles int
 
 	fm := twoCycleMesh(t)
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error {
 			log.add("beforeRun")
 			return nil
@@ -62,7 +62,7 @@ func TestMeshHooks_RunAndCycleLifecycle(t *testing.T) {
 			log.add("afterRun")
 			return nil
 		})
-	})
+	}))
 
 	ri, err := fm.Run(context.Background())
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestMeshHooks_CycleContextCarriesResults(t *testing.T) {
 	var activatedInFirstCycle int
 
 	fm := twoCycleMesh(t)
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.AfterCycle(func(_ context.Context, cycleCtx *fmesh.CycleContext) error {
 			lastNumber = cycleCtx.Cycle.Number()
 			if cycleCtx.Cycle.Number() == 1 {
@@ -100,7 +100,7 @@ func TestMeshHooks_CycleContextCarriesResults(t *testing.T) {
 			assert.Equal(t, "two-cycle", cycleCtx.FMesh.Name())
 			return nil
 		})
-	})
+	}))
 
 	ri, err := fm.Run(context.Background())
 	require.NoError(t, err)
@@ -113,12 +113,12 @@ func TestMeshHooks_OnComponentAddedFiresPerComponent(t *testing.T) {
 	var added []string
 
 	fm := testutil.MustFMesh("registry")
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.OnComponentAdded(func(_ context.Context, ctx *fmesh.ComponentAddedContext) error {
 			added = append(added, ctx.Component.Name())
 			return nil
 		})
-	})
+	}))
 
 	c1 := testutil.MustComponent("c1", component.WithInputs("in"),
 		component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
@@ -133,7 +133,7 @@ func TestMeshHooks_AccumulateInRegistrationOrder(t *testing.T) {
 	var log recorder
 
 	fm := twoCycleMesh(t)
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error {
 			log.add("first")
 			return nil
@@ -142,12 +142,13 @@ func TestMeshHooks_AccumulateInRegistrationOrder(t *testing.T) {
 			log.add("second")
 			return nil
 		})
-	}).SetupHooks(func(h *fmesh.Hooks) {
+	}))
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error {
 			log.add("third")
 			return nil
 		})
-	})
+	}))
 
 	_, err := fm.Run(context.Background())
 	require.NoError(t, err)
@@ -167,7 +168,7 @@ func TestMeshHooks_AfterRunFiresOnAFailedRun(t *testing.T) {
 	fm := testutil.MustFMesh("failing-mesh")
 	require.NoError(t, fm.AddComponents(failing))
 	testutil.MustPutSignals(failing.InputByName("in"), signal.New(1))
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error {
 			beforeRun = true
 			return nil
@@ -176,7 +177,7 @@ func TestMeshHooks_AfterRunFiresOnAFailedRun(t *testing.T) {
 			afterRun = true
 			return nil
 		})
-	})
+	}))
 
 	_, err := fm.Run(context.Background())
 
@@ -198,12 +199,12 @@ func TestMeshHooks_AfterRunContextOutlivesTheTimeLimit(t *testing.T) {
 		require.NoError(t, fm.AddComponents(slow))
 		testutil.MustPutSignals(slow.InputByName("in"), signal.New(1))
 		var afterRunErr error
-		fm.SetupHooks(func(h *fmesh.Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 			h.AfterRun(func(ctx context.Context, _ *fmesh.FMesh) error {
 				afterRunErr = ctx.Err()
 				return nil
 			})
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 
@@ -224,11 +225,11 @@ func TestMeshHooks_BeforeRunFailureAbortsTheRun(t *testing.T) {
 	fm := testutil.MustFMesh("gated")
 	require.NoError(t, fm.AddComponents(c))
 	require.NoError(t, c.InputByName("in").PutSignals(signal.New(1)))
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error {
 			return errors.New("preflight failed")
 		})
-	})
+	}))
 
 	ri, err := fm.Run(context.Background())
 
@@ -241,9 +242,9 @@ func TestMeshHooks_BeforeRunFailureAbortsTheRun(t *testing.T) {
 func TestMeshHooks_CycleHookFailuresAbortTheRun(t *testing.T) {
 	t.Run("BeforeCycle", func(t *testing.T) {
 		fm := twoCycleMesh(t)
-		fm.SetupHooks(func(h *fmesh.Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 			h.BeforeCycle(func(context.Context, *fmesh.CycleContext) error { return errors.New("no cycles today") })
-		})
+		}))
 
 		ri, err := fm.Run(context.Background())
 
@@ -255,13 +256,13 @@ func TestMeshHooks_CycleHookFailuresAbortTheRun(t *testing.T) {
 	t.Run("AfterCycle still runs when BeforeCycle failed", func(t *testing.T) {
 		var afterCycle int
 		fm := twoCycleMesh(t)
-		fm.SetupHooks(func(h *fmesh.Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 			h.BeforeCycle(func(context.Context, *fmesh.CycleContext) error { return errors.New("no cycles today") })
 			h.AfterCycle(func(context.Context, *fmesh.CycleContext) error {
 				afterCycle++
 				return errors.New("bookkeeping failed")
 			})
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 
@@ -272,9 +273,9 @@ func TestMeshHooks_CycleHookFailuresAbortTheRun(t *testing.T) {
 
 	t.Run("AfterCycle", func(t *testing.T) {
 		fm := twoCycleMesh(t)
-		fm.SetupHooks(func(h *fmesh.Hooks) {
+		require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 			h.AfterCycle(func(context.Context, *fmesh.CycleContext) error { return errors.New("bookkeeping failed") })
-		})
+		}))
 
 		_, err := fm.Run(context.Background())
 
@@ -285,9 +286,9 @@ func TestMeshHooks_CycleHookFailuresAbortTheRun(t *testing.T) {
 
 func TestMeshHooks_AfterRunFailureBecomesTheRunError(t *testing.T) {
 	fm := twoCycleMesh(t)
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.AfterRun(func(context.Context, *fmesh.FMesh) error { return errors.New("cleanup failed") })
-	})
+	}))
 
 	_, err := fm.Run(context.Background())
 
@@ -299,10 +300,10 @@ func TestMeshHooks_AfterRunFailureBecomesTheRunError(t *testing.T) {
 // joined to it rather than dropped.
 func TestMeshHooks_AfterRunFailureJoinsAFailedRunsError(t *testing.T) {
 	fm := twoCycleMesh(t)
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeCycle(func(context.Context, *fmesh.CycleContext) error { return errors.New("no cycles today") })
 		h.AfterRun(func(context.Context, *fmesh.FMesh) error { return errors.New("cleanup failed") })
-	})
+	}))
 
 	_, err := fm.Run(context.Background())
 
@@ -315,12 +316,12 @@ func TestMeshHooks_AfterRunFailureJoinsAFailedRunsError(t *testing.T) {
 func TestMeshHooks_EveryAfterHookRunsWhenOneFails(t *testing.T) {
 	var afterCycle, afterRun int
 	fm := twoCycleMesh(t)
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.AfterCycle(func(context.Context, *fmesh.CycleContext) error { return errors.New("first") })
 		h.AfterCycle(func(context.Context, *fmesh.CycleContext) error { afterCycle++; return nil })
 		h.AfterRun(func(context.Context, *fmesh.FMesh) error { return errors.New("first") })
 		h.AfterRun(func(context.Context, *fmesh.FMesh) error { afterRun++; return nil })
-	})
+	}))
 
 	_, err := fm.Run(context.Background())
 
@@ -335,7 +336,7 @@ func TestMeshHooks_EveryAfterHookRunsWhenOneFails(t *testing.T) {
 func TestMeshHooks_OnComponentAddedSeesEveryComponentWhenOneFails(t *testing.T) {
 	var added []string
 	fm := testutil.MustFMesh("registry")
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.OnComponentAdded(func(_ context.Context, ctx *fmesh.ComponentAddedContext) error {
 			added = append(added, ctx.Component.Name())
 			if ctx.Component.Name() == "c1" {
@@ -343,7 +344,7 @@ func TestMeshHooks_OnComponentAddedSeesEveryComponentWhenOneFails(t *testing.T) 
 			}
 			return nil
 		})
-	})
+	}))
 
 	noop := component.WithActivationFunc(func(context.Context, *component.Component) error { return nil })
 	err := fm.AddComponents(testutil.MustComponent("c1", noop), testutil.MustComponent("c2", noop))

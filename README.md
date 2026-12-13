@@ -117,7 +117,7 @@ func main() {
 ### Hooks
 
 ```go
-fm.SetupHooks(func(h *fmesh.Hooks) {
+err := fm.SetupHooks(func(h *fmesh.Hooks) {
     h.BeforeRun(func(ctx context.Context, fm *fmesh.FMesh) error {
         fmt.Println("Starting mesh...")
         return nil

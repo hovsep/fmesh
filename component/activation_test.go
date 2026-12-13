@@ -255,11 +255,11 @@ func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
 			WithActivationFunc(func(_ context.Context, this *Component) error { return nil }),
 		)
 		require.NoError(t, err)
-		c.SetupHooks(func(h *Hooks) {
+		require.NoError(t, c.SetupHooks(func(h *Hooks) {
 			h.BeforeActivation(func(_ context.Context, _ *Component) error {
 				return errors.New("before hook error")
 			})
-		})
+		}))
 		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 		result := c.MaybeActivate(context.Background())
@@ -279,11 +279,11 @@ func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
 			}),
 		)
 		require.NoError(t, err)
-		c.SetupHooks(func(h *Hooks) {
+		require.NoError(t, c.SetupHooks(func(h *Hooks) {
 			h.AfterActivation(func(_ context.Context, _ *ActivationContext) error {
 				return errors.New("afterActivation hook error")
 			})
-		})
+		}))
 		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 		result := c.MaybeActivate(context.Background())
@@ -300,11 +300,11 @@ func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
 			WithActivationFunc(func(_ context.Context, this *Component) error { return nil }),
 		)
 		require.NoError(t, err)
-		c.SetupHooks(func(h *Hooks) {
+		require.NoError(t, c.SetupHooks(func(h *Hooks) {
 			h.AfterActivation(func(_ context.Context, _ *ActivationContext) error {
 				return errors.New("afterActivation hook error")
 			})
-		})
+		}))
 		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 		result := c.MaybeActivate(context.Background())
@@ -364,7 +364,7 @@ func TestComponent_MaybeActivate_HookPanics(t *testing.T) {
 			require.NoError(t, err)
 
 			afterCalls := 0
-			c.SetupHooks(func(h *Hooks) {
+			require.NoError(t, c.SetupHooks(func(h *Hooks) {
 				if tt.before != nil {
 					h.BeforeActivation(tt.before)
 				}
@@ -375,7 +375,7 @@ func TestComponent_MaybeActivate_HookPanics(t *testing.T) {
 					}
 					return nil
 				})
-			})
+			}))
 			require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 			result := c.MaybeActivate(context.Background())
@@ -503,10 +503,10 @@ func TestComponent_WithRetry(t *testing.T) {
 			}
 			c, err := New("c1", opts...)
 			require.NoError(t, err)
-			c.SetupHooks(func(h *Hooks) {
+			require.NoError(t, c.SetupHooks(func(h *Hooks) {
 				h.BeforeActivation(func(context.Context, *Component) error { before++; return nil })
 				h.AfterActivation(func(context.Context, *ActivationContext) error { after++; return nil })
-			})
+			}))
 			require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 			ctx := context.Background()
@@ -564,10 +564,10 @@ func TestComponent_WithRetry(t *testing.T) {
 		require.NoError(t, c.OutputByName("o1").PutPayloads("earlier"))
 
 		clears, added := 0, 0
-		c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
 			h.OnClear(func(context.Context, *port.ClearContext) error { clears++; return nil })
 			h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error { added++; return nil })
-		})
+		}))
 		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 		result := c.MaybeActivate(context.Background())
@@ -584,12 +584,12 @@ func TestComponent_WithRetry(t *testing.T) {
 		require.NoError(t, err)
 
 		var added []int
-		c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
+		require.NoError(t, c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
 			h.OnSignalsAdded(func(_ context.Context, ac *port.SignalsAddedContext) error {
 				added = append(added, len(ac.SignalsAdded))
 				return nil
 			})
-		})
+		}))
 		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
 
 		result := c.MaybeActivate(context.Background())

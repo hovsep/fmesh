@@ -79,6 +79,14 @@ func WithDescription(description string) Option {
 	}
 }
 
+// WithHooks is a port option that registers hooks during creation.
+func WithHooks(configure func(*Hooks)) Option {
+	return func(p *Port) error {
+		configure(p.hooks)
+		return nil
+	}
+}
+
 // WithMeta is a port constructor option that adds or updates one metadata entry.
 func WithMeta[T meta.Value](key string, value T) Option {
 	return func(p *Port) error {
@@ -389,8 +397,13 @@ func (p *Port) ComponentName() string {
 	return p.owner.ownerName()
 }
 
-// SetupHooks configures port hooks using a closure.
-func (p *Port) SetupHooks(configure func(*Hooks)) *Port {
+// SetupHooks registers port hooks using a closure. While the port's mesh runs it
+// fails with fmesh.ErrStructureLocked and registers nothing: hooks fire on
+// activation goroutines and in the drain, so registering one then would race.
+func (p *Port) SetupHooks(configure func(*Hooks)) error {
+	if p.locked() {
+		return fmt.Errorf("%w: cannot set up hooks of port %s.%s", collection.ErrLocked, p.ComponentName(), p.name)
+	}
 	configure(p.hooks)
-	return p
+	return nil
 }

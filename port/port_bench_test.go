@@ -27,11 +27,13 @@ func BenchmarkPortFlush(b *testing.B) {
 					}
 				}
 				if hooked {
-					src.SetupHooks(func(hooks *Hooks) {
+					if err := src.SetupHooks(func(hooks *Hooks) {
 						hooks.OnSignalsDelivered(func(context.Context, *SignalsDeliveredContext) error {
 							return nil
 						})
-					})
+					}); err != nil {
+						b.Fatal(err)
+					}
 				}
 
 				b.ReportAllocs()

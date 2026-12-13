@@ -2,7 +2,9 @@ package component
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/hovsep/fmesh/internal/collection"
 	"github.com/hovsep/fmesh/internal/hook"
 )
 
@@ -48,17 +50,21 @@ func (h *Hooks) AfterActivation(fn func(context.Context, *ActivationContext) err
 	return h
 }
 
-// SetupHooks configures hooks for the component using a closure.
-// All hook registration happens inside the provided function.
-func (c *Component) SetupHooks(configure func(*Hooks)) *Component {
+// SetupHooks registers hooks for the component using a closure. While the
+// component's mesh runs it fails with fmesh.ErrStructureLocked and registers
+// nothing: hooks fire on activation goroutines, so registering one then would race.
+func (c *Component) SetupHooks(configure func(*Hooks)) error {
+	if c.structureLocked() {
+		return fmt.Errorf("%w: cannot set up hooks of component %q", collection.ErrLocked, c.name)
+	}
 	configure(c.hooks)
-	return c
+	return nil
 }
 
-// WithHooks allows setting hooks during component creation.
+// WithHooks is a component option that registers hooks during creation.
 func WithHooks(configure func(*Hooks)) Option {
 	return func(c *Component) error {
-		c.SetupHooks(configure)
+		configure(c.hooks)
 		return nil
 	}
 }
