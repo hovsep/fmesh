@@ -199,7 +199,9 @@ func (g *Group) Join(other *Group) *Group {
 // claimed length, so n appends cost O(n), not O(n²). Only the tip (g ends at
 // the claimed length) that wins the CAS writes in place, into slots no group
 // can see; anyone else copies into a new array. Each slot is written once and
-// each group reads only below its length, so concurrent appends are safe.
+// each group reads only below its length, so concurrent appends are safe. A tip
+// append that is then dropped keeps its signals alive in the slack until the
+// array is freed.
 func (g *Group) appendShared(add []*Signal) *Group {
 	items := g.raw()
 	n := len(items)

@@ -135,8 +135,10 @@ func (c *Component) shouldRetry(ctx context.Context, attempt int, err error) boo
 // WithRetry is a component option that runs the activation function up to
 // attempts times while it returns an error; the result lists each attempt's
 // error. Panics and waiting results are not retried, and activation hooks fire
-// once around all attempts. Output signals and a stored State are reset before
-// each new attempt, through the port (firing OnClear and OnSignalsAdded).
+// once around all attempts. Before each new attempt, output signals are reset
+// through the port (firing OnClear and OnSignalsAdded) and a stored State is
+// rolled back. Retrying stops when ctx is done; a panic keeps the errors of
+// earlier attempts.
 func WithRetry(attempts int) Option {
 	return func(c *Component) error {
 		if attempts < 1 {
