@@ -7,7 +7,7 @@ on:
     branches: [main]
   pull_request:
 
-# Least privilege: both jobs only read the checkout. CodeQL flagged the absence
+# Least privilege: every job only reads the checkout. CodeQL flagged the absence
 # of this block, and an unset `permissions` inherits whatever the repo default is.
 permissions:
   contents: read
@@ -72,3 +72,58 @@ jobs:
       # rather than rewrite, so it asserts gofmt finds nothing to change.
       - name: gofmt
         run: make fmt-check
+
+  # The library's callers live in fmesh-hub and fmesh-examples, so only
+  # compiling them shows what a change breaks. A workspace makes every module
+  # build against this checkout instead of the fmesh release its go.mod pins.
+  # See .agent/docs/downstream.md.
+  #
+  # Not a required check: breaking downstream is sometimes right, and this job
+  # is how that shows up before a release instead of after it.
+  downstream:
+    name: Build fmesh-hub and fmesh-examples
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fmesh
+        uses: actions/checkout@v7
+        with:
+          path: fmesh
+          persist-credentials: false
+
+      - name: Checkout fmesh-hub
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-hub
+          path: fmesh-hub
+          persist-credentials: false
+
+      - name: Checkout fmesh-examples
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-examples
+          path: fmesh-examples
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: fmesh/go.mod
+          cache-dependency-path: |
+            fmesh-hub/**/go.sum
+            fmesh-examples/go.sum
+
+      - name: Create the workspace
+        run: |
+          go work init ./fmesh
+          go work use -r ./fmesh-hub
+          go work use ./fmesh-examples
+          cat go.work
+          echo "GOWORK=$PWD/go.work" >> "$GITHUB_ENV"
+
+      # -gcflags=-e lists every error instead of stopping at ten per package.
+      - name: Build
+        run: go build -gcflags=-e work
+
+      # Type-checks the tests too, which go build skips.
+      - name: Vet
+        run: go vet work

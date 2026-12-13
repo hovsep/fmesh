@@ -12,7 +12,7 @@
 //   - TestDocs_MethodCallsExistSomewhere — the positive version of the same idea:
 //     every `.SomeExported(` call in a fenced Go block must name a method or
 //     function defined somewhere in this module, or sit on a small allowlist of
-//     external names (stdlib, fmesh-export, fmesh-hub) that snippets legitimately use.
+//     external names (stdlib, fmesh-hub) that snippets legitimately use.
 //     The denylist test stays because it also scans Go source comments.
 //
 // Deliberately not checked: argument counts, and prose outside Go blocks — the
@@ -303,9 +303,9 @@ var docsExternalNames = map[string]bool{
 	"Exit": true, "Getenv": true, "WriteFile": true, // os
 	"NewRequestWithContext": true,                                                           // net/http
 	"NewTextHandler":        true, "Debug": true, "InfoContext": true, "ErrorContext": true, // log/slog
-	// the diagram exporters live in their own module (fmesh-export); the wiki shows their entry points
+	// the diagram exporters live in fmesh-hub's export module; the wiki shows their entry points
 	"ExportCycles": true, "WithCycles": true,
-	// the exporters and their export.Exporter interface live in fmesh-export (701)
+	// the exporters and their export.Exporter interface live in fmesh-hub's export module (701)
 	"Export": true, "ExportCycle": true,
 	// the profiler and autowire plugins live in fmesh-hub; the wiki shows their entry points (502)
 	"Report": true, "Broadcast": true, "BroadcastAs": true, "Prefixed": true,

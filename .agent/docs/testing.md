@@ -33,7 +33,7 @@
 ## Coverage is not a usage signal
 
 A method used only by its own unit test is not dead. The library's callers are in
-`fmesh-examples` and `fmesh-export`, which no test here mentions. Never delete exported API on
+`fmesh-examples` and `fmesh-hub`, which no test here mentions. Never delete exported API on
 "own-package test only" grounds; see [downstream.md](downstream.md).
 
 ## Documentation is tested too
@@ -46,8 +46,7 @@ A method used only by its own unit test is not dead. The library's callers are i
   - `TestDocs_NoRemovedMethodNames` — rejects a denylist of removed method names, which catches
     calls on a variable (`c.Meta().AddLabel(...)`). Also scans Go source comments.
   - `TestDocs_MethodCallsExistSomewhere` — every `.SomeExported(` call names a method or function
-    defined in this module, or is on a small allowlist of external names (stdlib, fmesh-export,
-    fmesh-hub).
+    defined in this module, or is on a small allowlist of external names (stdlib, fmesh-hub).
 - Not checked: compilation (snippets are fragments with elisions), argument counts, and prose
   outside Go blocks. Method names count as valid for a package qualifier, because docs shadow
   package names with variables (`port.Signals()` on a `*Port` named `port`).

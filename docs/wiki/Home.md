@@ -54,7 +54,7 @@ is in the release title, not the tag. See the
 * [meta](https://pkg.go.dev/github.com/hovsep/fmesh/meta)
 * [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler): mesh plugin, in fmesh-hub
 * [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire): mesh plugin, in fmesh-hub
-* [fmesh-export](https://github.com/hovsep/fmesh-export): JSON, YAML, DOT, Mermaid, D2 and PlantUML exporters, and the `export.Exporter` interface
+* [export](https://github.com/hovsep/fmesh-hub/tree/main/export): JSON, YAML, DOT, Mermaid, D2 and PlantUML exporters, and the `export.Exporter` interface, in fmesh-hub
 
 The `cycle` package appears in the run report: see [402. Inspecting a run](https://github.com/hovsep/fmesh/wiki/402.-Inspecting-a-run).
 

@@ -1,13 +1,12 @@
 # Downstream consumers
 
 F-Mesh is a library, and its callers live outside this repo. **"No caller in this repo" is not
-evidence that a public symbol is unused.** Three sibling repos use the public API:
+evidence that a public symbol is unused.** Two sibling repos use the public API:
 
 | Repo | Contents |
 |---|---|
-| [`hovsep/fmesh-examples`](https://github.com/hovsep/fmesh-examples) | Every documented example. One Go module (`basics/`, `patterns/`, `simulation/`, `graphics/`, `internal/`). Its `internal/` package imports `fmesh-export/dot`. |
-| [`hovsep/fmesh-export`](https://github.com/hovsep/fmesh-export) | The exporters documented in wiki `701.-Export`. One Go module: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`. |
-| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `plugins/profiler`, `plugins/autowire` (moved out of fmesh). Each pins a released fmesh in its own `go.mod`. |
+| [`hovsep/fmesh-examples`](https://github.com/hovsep/fmesh-examples) | Every documented example. One Go module (`basics/`, `patterns/`, `simulation/`, `graphics/`, `internal/`). It imports the hub's `export/dot` and `plugins/autowire`. |
+| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `export` (the exporters documented in wiki `701.-Export`: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`), `plugins/profiler`, `plugins/autowire`. Each pins a released fmesh in its own `go.mod`. |
 
 ## Before deleting any exported symbol
 
@@ -30,39 +29,30 @@ predicted this better than reference counts:
 
 ## Compile-checking downstream
 
-Run this before proposing any public API removal, and again before finishing.
+Run this before proposing any public API removal, and again before finishing. CI runs the same
+check on every pull request (the `downstream` job in `.github/workflows/ci.yml`).
 
-The repos are usually checked out next to this one (`../fmesh-export`, `../fmesh-examples`,
-`../fmesh-hub`); clone them if not. None has a `replace`. Add one for the check and drop it after — it must not
-be committed.
-
-```bash
-# 1. The exporter first: the examples' internal/ package imports it, so while it
-#    fails to build, every example calling internal.HandleGraphFlag fails too.
-cd ../fmesh-export
-go mod edit -replace github.com/hovsep/fmesh=../fmesh
-go build -gcflags=-e ./... && go vet ./...
-
-# 2. Then the examples (one module), against both working copies
-cd ../fmesh-examples
-go mod edit -replace github.com/hovsep/fmesh=../fmesh -replace github.com/hovsep/fmesh-export=../fmesh-export
-go build -gcflags=-e ./... && go vet ./...
-
-# 3. Afterwards, in both
-go mod edit -dropreplace github.com/hovsep/fmesh -dropreplace github.com/hovsep/fmesh-export
-```
-
-fmesh-hub has one module per directory and a `go.work` that does not list fmesh. Check every module
-the same way, with `GOWORK=off` so each one builds from its own `go.mod`:
+The repos are checked out next to this one (`../fmesh-hub`, `../fmesh-examples`); clone them if
+not. A `go.work` in their parent directory makes every module build against the working copies
+instead of the released versions its `go.mod` pins. It belongs to no repo and is never committed.
+No `replace` is needed.
 
 ```bash
-cd ../fmesh-hub
-for m in $(git ls-files -- '*/go.mod' | xargs -n1 dirname); do
-  (cd $m && go mod edit -replace github.com/hovsep/fmesh=$OLDPWD/../fmesh \
-    && GOWORK=off go build -gcflags=-e ./... && GOWORK=off go vet ./... \
-    ; go mod edit -dropreplace github.com/hovsep/fmesh)
-done
+# Once, in the directory that holds the checkouts
+cd ..
+go work init ./fmesh
+go work use -r ./fmesh-hub      # every hub module
+go work use ./fmesh-examples
+
+# The check. `work` means every package of every module in the workspace.
+export GOWORK=$PWD/go.work      # fmesh-hub has its own go.work, which would win inside it
+go build -gcflags=-e work && go vet work
 ```
+
+After adding a hub module, run `go work use -r ./fmesh-hub` again.
+
+The workspace needs every version a `go.mod` requires to exist, even for modules it replaces
+with a working copy. So bump a `require` only after that version is tagged.
 
 Do not skip these three:
 
@@ -71,14 +61,14 @@ Do not skip these three:
 2. **`go vet`, not only `go build`.** `go build ./...` skips `_test.go`, and much downstream API
    use is in tests (e.g. `simulation/life/*_test.go`). `go vet` type-checks tests without running
    them (`make test` there takes ~15 minutes).
-3. **Diff against `main`.** `fmesh-examples` pins a released version, so it may already be broken
-   against `main`. Build against a `main` worktree and against your branch, then compare:
+3. **Diff against `main`.** The downstream repos may already be broken against `main`. Build
+   against a `main` worktree and against your branch, then compare:
 
 ```bash
-git worktree add -q --detach /tmp/base main
-for r in /tmp/base /path/to/fmesh; do
-  go mod edit -replace github.com/hovsep/fmesh=$r
-  go build -gcflags=-e ./... 2>&1 \
+git -C fmesh worktree add -q --detach /tmp/base main
+for r in /tmp/base ./fmesh; do
+  go work edit -dropuse ./fmesh -dropuse /tmp/base && go work use $r
+  go build -gcflags=-e work 2>&1 \
     | grep -oE "has no field or method [A-Za-z]+|undefined: [a-z]+\.[A-Za-z]+" | sort -u > /tmp/e.$(basename $r)
 done
 comm -13 /tmp/e.base /tmp/e.fmesh   # errors only your branch introduces
