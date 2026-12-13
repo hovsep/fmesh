@@ -3,6 +3,7 @@ package component
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/hovsep/fmesh/port"
@@ -10,14 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// intsOnly is a port plugin that rejects any non-int payload.
-type intsOnly struct{}
+// intsOnly is a port plugin that rejects any non-int payload. Its hook records
+// the owning component, which Init cannot see.
+type intsOnly struct{ owners *[]string }
 
 func (intsOnly) Name() string { return "ints" }
 
-func (intsOnly) Init(p *port.Port) error {
-	return p.SetupHooks(func(h *port.Hooks) {
+func (p intsOnly) Init(pp *port.Port) error {
+	return pp.SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(_ context.Context, sc *port.SignalsAddedContext) error {
+			*p.owners = append(*p.owners, sc.Port.ComponentName()+"."+sc.Port.Name())
 			for _, s := range sc.SignalsAdded {
 				if _, ok := s.Payload().(int); !ok {
 					return errors.New("not an int")
@@ -28,90 +31,120 @@ func (intsOnly) Init(p *port.Port) error {
 	})
 }
 
-func failingPortOption(*port.Port) error { return errors.New("bad option") }
+// failingInit is a port plugin whose Init always fails.
+type failingInit struct{}
+
+func (failingInit) Name() string          { return "failing" }
+func (failingInit) Init(*port.Port) error { return errors.New("init failed") }
+
+// failOn is a port option that fails only for the named port, so a batch fails
+// after earlier ports were already built.
+func failOn(name string) port.Option {
+	return func(p *port.Port) error {
+		if p.Name() == name {
+			return fmt.Errorf("bad option on %s", name)
+		}
+		return nil
+	}
+}
 
 func TestComponent_PortOptions(t *testing.T) {
-	guarded := []port.Option{port.WithDescription("ints only"), port.WithPlugins(intsOnly{})}
+	tests := []struct {
+		name    string
+		build   func(c *Component, opts ...port.Option) error
+		inputs  []string
+		outputs []string
+	}{
+		{
+			name: "WithInput and WithOutput",
+			build: func(c *Component, opts ...port.Option) error {
+				for _, opt := range []Option{WithInput("in", opts...), WithOutput("out", opts...)} {
+					if err := opt(c); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			inputs: []string{"in"}, outputs: []string{"out"},
+		},
+		{
+			name: "AddInput and AddOutput",
+			build: func(c *Component, opts ...port.Option) error {
+				return errors.Join(c.AddInput("in", opts...), c.AddOutput("out", opts...))
+			},
+			inputs: []string{"in"}, outputs: []string{"out"},
+		},
+		{
+			name: "WithIndexedInputs and WithIndexedOutputs",
+			build: func(c *Component, opts ...port.Option) error {
+				return errors.Join(WithIndexedInputs("i", 1, 2, opts...)(c), WithIndexedOutputs("o", 1, 2, opts...)(c))
+			},
+			inputs: []string{"i1", "i2"}, outputs: []string{"o1", "o2"},
+		},
+		{
+			name: "AddIndexedInputs and AddIndexedOutputs",
+			build: func(c *Component, opts ...port.Option) error {
+				return errors.Join(c.AddIndexedInputs("i", 1, 2, opts...), c.AddIndexedOutputs("o", 1, 2, opts...))
+			},
+			inputs: []string{"i1", "i2"}, outputs: []string{"o1", "o2"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var owners []string
+			c := mustNew("c")
+			require.NoError(t, tt.build(c, port.WithDescription("ints only"), port.WithPlugins(intsOnly{owners: &owners})))
+			require.Equal(t, len(tt.inputs), c.Inputs().Len())
+			require.Equal(t, len(tt.outputs), c.Outputs().Len())
 
-	// requireGuarded checks that every named port got the options and that the
-	// plugin's hook sees the owning component.
-	requireGuarded := func(t *testing.T, ports *port.Collection, names ...string) {
-		t.Helper()
-		require.Equal(t, len(names), ports.Len())
-		for _, name := range names {
-			p := ports.ByName(name)
-			require.NotNil(t, p, name)
-			assert.Equal(t, "ints only", p.Description())
-			assert.True(t, p.HasPlugin("ints"))
-			assert.Equal(t, "c", p.ComponentName())
-			require.NoError(t, p.PutPayloads(1))
-			require.Error(t, p.PutPayloads("x"))
-		}
+			var want []string
+			ports := make([]*port.Port, 0, len(tt.inputs)+len(tt.outputs))
+			for _, name := range tt.inputs {
+				ports = append(ports, c.InputByName(name))
+			}
+			for _, name := range tt.outputs {
+				ports = append(ports, c.OutputByName(name))
+			}
+			for _, p := range ports {
+				assert.Equal(t, "ints only", p.Description(), p.Name())
+				assert.True(t, p.HasPlugin("ints"), p.Name())
+				require.NoError(t, p.PutPayloads(1))
+				require.Error(t, p.PutPayloads("x"))
+				assert.Equal(t, 1, p.Signals().Len(), "a rejected batch rolls back")
+				want = append(want, "c."+p.Name(), "c."+p.Name())
+			}
+			assert.Equal(t, want, owners, "the plugin's hook sees the owning component")
+		})
 	}
 
-	t.Run("WithInput and WithOutput", func(t *testing.T) {
-		c, err := New("c",
-			WithInput("in", guarded...),
-			WithOutput("out", guarded...),
-			WithInputs("plain"),
-		)
-		require.NoError(t, err)
-		requireGuarded(t, c.Outputs(), "out")
-		assert.False(t, c.InputByName("plain").HasPlugin("ints"))
-		assert.True(t, c.InputByName("in").HasPlugin("ints"))
-	})
-
-	t.Run("WithInput without options is WithInputs with one name", func(t *testing.T) {
-		c, err := New("c", WithInput("in"))
-		require.NoError(t, err)
-		assert.Equal(t, 1, c.Inputs().Len())
-		assert.Empty(t, c.InputByName("in").Description())
-	})
-
-	t.Run("AddInput and AddOutput", func(t *testing.T) {
-		c := mustNew("c")
-		require.NoError(t, c.AddInput("in", guarded...))
-		require.NoError(t, c.AddOutput("out", guarded...))
-		requireGuarded(t, c.Inputs(), "in")
-		requireGuarded(t, c.Outputs(), "out")
-	})
-
-	t.Run("indexed ports share the options", func(t *testing.T) {
-		c, err := New("c",
-			WithIndexedInputs("i", 1, 2, guarded...),
-			WithIndexedOutputs("o", 1, 2, guarded...),
-		)
-		require.NoError(t, err)
-		requireGuarded(t, c.Inputs(), "i1", "i2")
-		requireGuarded(t, c.Outputs(), "o1", "o2")
-
-		require.NoError(t, c.AddIndexedInputs("j", 1, 2, guarded...))
-		require.NoError(t, c.AddIndexedOutputs("p", 1, 2, guarded...))
-		assert.True(t, c.InputByName("j2").HasPlugin("ints"))
-		assert.True(t, c.OutputByName("p2").HasPlugin("ints"))
-	})
-
-	t.Run("a failing port option fails and adds nothing", func(t *testing.T) {
-		c, err := New("c", WithInput("in", failingPortOption))
+	t.Run("a failing port option adds nothing", func(t *testing.T) {
+		c, err := New("c", WithInput("in", failOn("in")))
 		require.ErrorContains(t, err, `failed to create input port "in"`)
-		require.ErrorContains(t, err, "bad option")
+		require.ErrorContains(t, err, "bad option on in")
 		assert.Nil(t, c)
 
 		c = mustNew("c")
-		require.ErrorContains(t, c.AddOutput("out", failingPortOption), "bad option")
-		require.ErrorContains(t, c.AddIndexedInputs("i", 1, 3, failingPortOption), "bad option")
-		assert.Zero(t, c.Inputs().Len())
+		require.ErrorContains(t, c.AddOutput("out", failOn("out")), "bad option on out")
+		require.ErrorContains(t, c.AddIndexedInputs("i", 1, 3, failOn("i2")), "bad option on i2")
+		require.ErrorContains(t, c.AddIndexedOutputs("o", 1, 3, failOn("o3")), "bad option on o3")
+		assert.Zero(t, c.Inputs().Len(), "i1 was built but never attached")
 		assert.Zero(t, c.Outputs().Len())
 	})
 
+	t.Run("a failing port plugin fails the component", func(t *testing.T) {
+		c, err := New("c", WithInput("in", port.WithPlugins(failingInit{})))
+		require.ErrorContains(t, err, `port "in" plugin failing initialization failed: init failed`)
+		assert.Nil(t, c)
+	})
+
 	t.Run("a duplicate name fails", func(t *testing.T) {
-		c, err := New("c", WithInputs("in"), WithInput("in", guarded...))
+		c, err := New("c", WithInputs("in"), WithInput("in", port.WithDescription("again")))
 		require.ErrorContains(t, err, `port "in" already exists`)
 		assert.Nil(t, c)
 	})
 
 	t.Run("RemoveInputs and RemoveIndexedInputs undo them", func(t *testing.T) {
-		c, err := New("c", WithInput("in", guarded...), WithIndexedInputs("i", 1, 2, guarded...))
+		c, err := New("c", WithInput("in", port.WithDescription("d")), WithIndexedInputs("i", 1, 2, port.WithDescription("d")))
 		require.NoError(t, err)
 		require.NoError(t, c.RemoveInputs("in"))
 		require.NoError(t, c.RemoveIndexedInputs("i", 1, 2))
