@@ -100,6 +100,7 @@ var structureChanges = []struct {
 		return f.outside.OutputByName("out").PipeTo(mustPort(port.NewInput("free")), f.b.InputByName("in"))
 	}},
 	{"LoopbackPipe", func(f *lockFixture) error { return f.a.LoopbackPipe("out", "in") }},
+	{"Unpipe", func(f *lockFixture) error { return f.a.OutputByName("out").Unpipe(f.b.InputByName("in")) }},
 	{"FMesh.SetupHooks", func(f *lockFixture) error { return f.fm.SetupHooks(func(*fmesh.Hooks) {}) }},
 	{"Component.SetupHooks", func(f *lockFixture) error { return f.a.SetupHooks(func(*component.Hooks) {}) }},
 	{"Port.SetupHooks", func(f *lockFixture) error {
@@ -262,4 +263,28 @@ func TestWithHooks_RegistersAtConstruction(t *testing.T) {
 	_, err = fm.Run(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"port", "mesh"}, fired)
+}
+
+func TestUnpipe_BetweenRuns(t *testing.T) {
+	// Run, unpipe, run again: the second run behaves as if the pipe was never made.
+	var bActivations int
+	fm := mustMesh(t, "m")
+	a := mustComponent(t, "a", func(_ context.Context, this *component.Component) error {
+		return this.OutputByName("out").PutPayloads(1)
+	})
+	b := mustComponent(t, "b", func(context.Context, *component.Component) error { bActivations++; return nil })
+	require.NoError(t, fm.AddComponents(a, b))
+	require.NoError(t, a.OutputByName("out").PipeTo(b.InputByName("in")))
+
+	require.NoError(t, a.InputByName("in").PutPayloads(1))
+	_, err := fm.Run(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 1, bActivations)
+
+	require.NoError(t, a.OutputByName("out").Unpipe(b.InputByName("in")))
+	require.NoError(t, a.InputByName("in").PutPayloads(1))
+	ri, err := fm.Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 1, bActivations, "b gets nothing once unpiped")
+	assert.Equal(t, 2, ri.Cycles.Len(), "a, then the empty cycle that stops the run")
 }
