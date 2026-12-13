@@ -49,7 +49,9 @@ func (d *livelockDetector) countPendingSignals() int {
 // A cycle is stalled when every activated component waited keeping its inputs,
 // the pending signal count equals what the previous drain left, and no
 // activated component holds signals on a piped output. Each condition alone
-// gives false positives; a waiter that drops its inputs never stalls.
+// gives false positives; the third is needed because the count is taken before
+// the drain, which also flushes waiters. A waiter that drops its inputs never
+// stalls.
 func (d *livelockDetector) detect(lastCycle *cycle.Cycle) bool {
 	if d.threshold <= 0 {
 		return false
