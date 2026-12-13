@@ -5,8 +5,8 @@ evidence that a public symbol is unused.** Two sibling repos use the public API:
 
 | Repo | Contents |
 |---|---|
-| [`hovsep/fmesh-examples`](https://github.com/hovsep/fmesh-examples) | Every documented example. One Go module (`basics/`, `patterns/`, `simulation/`, `graphics/`, `web/`, `internal/`). It imports the hub's `export/dot` and `plugins/autowire`. |
-| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `export` (the exporters documented in wiki `701.-Export`: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`), `plugins/profiler`, `plugins/autowire`, `plugins/cron`, `plugins/typecheck`, `stores/files`, `tools/debugger`, `tools/expr2mesh`. Each pins a released fmesh in its own `go.mod`. |
+| [`hovsep/fmesh-examples`](https://github.com/hovsep/fmesh-examples) | Every documented example. One Go module (`basics/`, `patterns/`, `simulation/`, `graphics/`, `web/`, `internal/`) that imports the hub's `export/dot` and `plugins/autowire`. `e2e/` is a separate browser-test module that does not import fmesh. |
+| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `export` (the exporters of wiki `701.-Export`: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`), `plugins/autowire`, `plugins/cron`, `plugins/profiler`, `plugins/typecheck`, `stores/files`, `tools/debugger`, `tools/expr2mesh`. Each pins fmesh in its own `go.mod` (a release or a pseudo-version of a `main` commit). |
 
 ## Before deleting any exported symbol
 
@@ -18,9 +18,8 @@ Static analysis of this repo cannot see these callers:
 
 **The only reliable check is to compile them** (next section).
 
-Why this matters: one cleanup removed 107 exported symbols with no in-repo caller. Six were used
-downstream and had to be restored; one had zero references here, not even a test. Two hints
-predicted this better than reference counts:
+Why: one cleanup removed 107 exported symbols with no in-repo caller; six were used downstream
+and had to be restored. Two hints predict this better than reference counts:
 - **Symmetry.** When only one half of a pair (`WithX`/`WithY`, `X()`/`Y()`) looks unused, the other
   half is almost always used somewhere you cannot see.
 - **Coherent feature sets.** Removing part of a documented group (the metadata tiers in
@@ -30,7 +29,8 @@ predicted this better than reference counts:
 ## Compile-checking downstream
 
 Run this before proposing any public API removal, and again before finishing. CI runs the same
-check on every pull request (the `downstream` job in `.github/workflows/ci.yml`).
+check on every pull request and push to `main` (the `downstream` job in `.github/workflows/ci.yml`,
+not a required check).
 
 The repos are checked out next to this one (`../fmesh-hub`, `../fmesh-examples`); clone them if
 not. A `go.work` in their parent directory makes every module build against the working copies
@@ -52,7 +52,7 @@ go build -gcflags=-e work && go vet work
 After adding a hub module, run `go work use -r ./fmesh-hub` again.
 
 The workspace needs every version a `go.mod` requires to exist, even for modules it replaces
-with a working copy. So bump a `require` only after that version is tagged.
+with a working copy. So bump a `require` only to a tag or a commit that is already pushed.
 
 Do not skip these three:
 

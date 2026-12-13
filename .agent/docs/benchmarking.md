@@ -26,8 +26,9 @@ Three mesh benchmarks, deliberately few. Add a case to one before adding a fourt
 | `BenchmarkMeshConstruction/<n>` | what building a mesh costs |
 | `BenchmarkMeshCyclesPerSecond/{scheduling-only,with-signal-movement,idle}/<size>` | how fast the loop ticks, with and without signal movement, and what idle components cost it |
 
-Package benchmarks (`signal`, `port`) guard specific invariants — CoW allocation counts,
-allocation-free port traversal — and are named for what they guard.
+Package benchmarks (`signal`, `port`, `cycle`) guard specific invariants — CoW allocation counts,
+allocation-free port traversal, history eviction at the length limit — and are named for what
+they guard.
 
 ## Comparing runs: benchstat
 
@@ -43,8 +44,8 @@ benchstat old.txt new.txt
 - `-count=8` gives benchstat enough samples. `~` in the output means "no significant change" —
   do not act on it.
 - CI runs this per PR (`.github/workflows/bench.yml`) and posts a sticky comment: significant
-  deltas on top, the full table collapsed below. It is **advisory and never fails the check** —
-  do not gate merges on runner noise.
+  deltas on top, the full table collapsed below. It **never fails on a regression** — do not gate
+  merges on runner noise; only benchmarks that fail to build or run fail the job.
 
 ## Writing a benchmark
 
@@ -119,8 +120,10 @@ Add or extend a benchmark when a change touches a hot path — the run loop (`ru
 
 Native Go fuzzing (`func FuzzXxx(f *testing.F)`) checks **properties**, not just crashes. The key
 property is CoW: a mutating-style method returns a new value and leaves the receiver (payload,
-metadata) untouched. Targets live beside the code they guard (`signal/signal_fuzz_test.go`,
-`signal/group_fuzz_test.go`, `port/collection_fuzz_test.go`).
+metadata) untouched. Targets live beside the code they guard: `FuzzSignalCoW`
+(`signal/signal_fuzz_test.go`), `FuzzGroupOps`, `FuzzGroupBranches` (`signal/group_fuzz_test.go`),
+`FuzzCollectionNameLookup` (`port/collection_fuzz_test.go`), `FuzzCollectionCounters`
+(`port/collection_counters_test.go`). `make fuzz` runs only the first two.
 
 - The seed corpus runs under plain `go test ./...` (fast, deterministic) — treat it like a table
   test.

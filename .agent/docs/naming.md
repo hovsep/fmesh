@@ -70,13 +70,18 @@ constructor that takes options (`fmesh.New`, `component.New`, `port.NewInput`, `
 | Activation function | `component.WithActivationFunc(f)` |
 | Component description | `component.WithDescription(s)` |
 | Initial state | `component.WithInitialState(fn)` |
-| Logger | `component.WithLogger(l)` |
+| State store | `component.WithStateStore(store, opts...)` (component only) |
+| Retry | `component.WithRetry(n)`, `component.WithRetryIf(fn)` |
+| Ports with options | `component.WithInput(name, opts...)`, `WithIndexedInputs(prefix, from, to, opts...)` |
+| Port | `port.WithDescription(s)`, `port.WithMeta(k, v)` |
+| Logger | `fmesh.WithLogger(l)`, `component.WithLogger(l)` |
 | Hooks | `fmesh.WithHooks(fn)`, `component.WithHooks(fn)`, `port.WithHooks(fn)` |
-| Mesh config | `fmesh.WithCyclesLimit(n)`, `WithTimeLimit(d)`, `WithErrorHandlingStrategy(s)`, … (the only way to set config) |
+| Plugins | `fmesh.WithPlugins(...)`, `component.WithPlugins(...)`, `port.WithPlugins(...)` |
+| Mesh config | `fmesh.WithCyclesLimit(n)`, `WithTimeLimit(d)`, `WithErrorHandlingStrategy(s)`, `WithInbox(ch)`, … (the only way to set config) |
 
 Post-construction `Set*` methods exist only where mutation after `New()` is required, e.g.
-`Component.SetLogger`, `InheritLogger`, `SetupHooks` (plugins and observers add hooks to a mesh
-someone else built; it returns an error, refused while the mesh runs),
+`Component.SetLogger`, `InheritLogger`, `SetStateStore`, `SetupHooks` (plugins and observers add
+hooks to a mesh someone else built; both return an error, refused while the mesh runs),
 `cycle.Cycle.SetNumber` and `cycle.Group.SetLenLimit`. `ActivationResult` has none: it is built
 whole by `NewActivationResult(name, code, errs...)`, and `Activated()` is derived from the code.
 
@@ -95,11 +100,6 @@ keyed collections (`port.Collection`, `component.Collection`) traverse in name o
 Transforms (`Map`, `MapIf`, `MapPayloads`, `ReducePayloads`, `Join`) exist on `signal.Group` only.
 The other containers hold live, mutable entities: "mapping" one is an in-place loop, so they have
 `Filter` for a subset and nothing else.
-
-## Error returns
-
-Fallible methods return `error` last. Truly infallible ones (`Filter`, `Map`, `signal.Signal`
-builders) keep their fluent return type.
 
 ## Predicates
 

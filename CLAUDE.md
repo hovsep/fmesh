@@ -16,30 +16,29 @@ Read these before making changes. Do not duplicate or contradict them here.
 - `.agent/docs/benchmarking.md` — benchmarks, size sweeps, fuzzing, benchstat CI
 - `.agent/docs/workflow.md` — safe editing and renames
 - `docs/wiki/` — user-facing wiki source. `.github/workflows/wiki.yml` overwrites the GitHub wiki
-  with it on every push to `main`. Edit pages here, never in the wiki UI.
+  with it on every push to `main` that changes it. Edit pages here, never in the wiki UI.
 
 ## Commands
 
 ```bash
-make check     # race + lint + fmt-check — exactly what CI runs
+make check     # race + lint + fmt-check — the CI gate (CI also builds downstream: downstream.md)
 make test      # go test ./...
 make race      # go test -race ./...  (run for scheduler/port changes)
 make lint      # golangci-lint run ./...
-make fix       # golangci-lint run --fix
+make fix       # golangci-lint run ./... --fix
 make fmt       # go fmt ./...  (rewrites files)
 make fmt-check # gofmt -l, fails if anything needs formatting
-make bench     # go test -bench with -benchmem (no unit tests)
+make cover     # coverage with -coverpkg=./..., the figure published to GitHub Pages
+make bench     # benchmarks with -benchmem, no unit tests (benchmarking.md)
+make fuzz      # FuzzSignalCoW and FuzzGroupOps, 30s each
 make deps      # go mod tidy
 ```
 
-- Single test: `go test ./signal/ -run TestSignal_WithMeta -v`
-- Single package: `go test ./component/...`
-- Integration suites live in `integration_tests/<topic>/` and run as normal `go test`.
-
-Before starting, run `make test` to confirm the baseline is green.
-Before finishing, run **`make check`**. It is the CI gate, so green `make check` means a green
-build. Key linters: `errcheck`, `govet` (shadow), `prealloc`, `dupl`, `gocyclo` (min-complexity
-15), `testifylint`, `gosec`. Config: `.golangci.yml`. Go 1.27.
+- Single test: `go test ./signal/ -run TestSignal_WithMetaMany -v`; single package:
+  `go test ./component/...`. Integration suites (`integration_tests/<topic>/`) are plain `go test`.
+- Run `make test` before starting (baseline green) and **`make check`** before finishing: green
+  `make check` means a green build. Key linters: `errcheck`, `govet` (shadow), `prealloc`, `dupl`,
+  `gocyclo` (min-complexity 15), `testifylint`, `gosec`. Config: `.golangci.yml`. Go 1.27.
 
 ## Hard rules
 
@@ -76,33 +75,28 @@ The root package `fmesh` orchestrates. The graph primitives live in subpackages:
 | Execution tick | `*cycle.Cycle` | `cycle` |
 | String / bool / numeric metadata | `*meta.Meta` | `meta` |
 
-**Execution loop** (`run.go`, `stop.go`: `Run(ctx)` → `runCycle` → `mustStop` → `drainComponents`). Each
-cycle activates all ready components concurrently, on a worker pool of at most `MaxConcurrency`
-goroutines (default `GOMAXPROCS`; `WithUnlimitedConcurrency` gives each its own), and collects their
-`ActivationResult`s. The drain then clears inputs and flushes outputs through pipes. The mesh stops
-naturally when no component activated in a cycle, or on the cycle limit, time limit, error strategy
-or livelock. A component can report "waiting for inputs" and keep or drop its inputs. Details:
-`runtime.md`.
+**Execution loop** (`run.go`, `stop.go`: `Run(ctx)` → `runCycle` → `mustStop` → `drainComponents`).
+Each cycle activates every component with input on a worker pool of at most `MaxConcurrency`
+goroutines (default `GOMAXPROCS`; `WithUnlimitedConcurrency` gives each its own) and collects
+their `ActivationResult`s. The drain then clears inputs and flushes outputs through pipes (waiting
+components included). The mesh stops naturally when no component activated in a cycle, or on the
+cycle limit, time limit, context, error strategy or livelock. A component can report "waiting for
+inputs" and keep or drop its inputs. During `Run` the structure is locked: adding, removing,
+piping, unpiping and `SetupHooks` fail with `ErrStructureLocked`. Details: `runtime.md`.
 
 **Config** is unexported (`config.go`) and set only through `With*` options on `fmesh.New`.
-Defaults: cycles limit 1000, time limit 5s, error strategy `StopOnFirstErrorOrPanic` (the three
-strategies are in `errors.go`).
+Defaults: cycles limit 1000, cycles history 1000, time limit 5s, error strategy
+`StopOnFirstErrorOrPanic` (strategies in `errors.go`), livelock threshold 2, `MaxConcurrency`
+`GOMAXPROCS`, and a logger that discards (`slog.DiscardHandler`).
 
 **Context.** `Run(ctx)` passes a context to activation functions, hooks and the drain. `TimeLimit`
 becomes a deadline on it. Context is always the first parameter, never a struct field.
-Construction and seeding (`New`, `PipeTo`, `PutSignals`) take no context; their hooks get
-`context.Background()`. Cancellation is cooperative and checked between cycles.
+Construction, wiring and seeding (`New`, `AddComponents`, `PipeTo`, `Unpipe`, `PutSignals`) take
+no context; their hooks get `context.Background()`. Cancellation is cooperative and checked
+between cycles.
 
-**The central invariant** (`design.md`): `signal.Signal` and `signal.Group` are
-**copy-on-write** — mutating methods return a new value and never touch the receiver. The payload
-is shallow-copied, and `nil` is a valid payload. `meta.Meta` and the `port`/`component`/`cycle`
-types **mutate in place**. Naming follows this split: `With*`/`Without*` = CoW returning a new
-value (or a constructor option); `Set*`/`Add*`/`Remove*` = mutating. Never mix them, with no
-exception: mutating types have no metadata methods — `x.Meta().Set(k, v)` writes the live store.
-`Signal.Payload()` returns `any` and cannot fail.
-
-The signal **payload** stays `any`: FBP needs mixed-type signals in one group, so pipes cannot be
-typed. Generics are fine elsewhere when they remove real duplication (the generic `meta.Meta`
-methods are the model); weigh per-instance cost and godoc rendering first — see `design.md`.
-Minimise `reflect`. No chainable error / "poison object" pattern: fallible methods return `error`
-last; infallible transforms (`Filter`, `Map`, `With*`) return their type directly.
+**The central invariant**: `signal.Signal` and `signal.Group` are **copy-on-write**; `meta.Meta`
+and the `port`/`component`/`cycle` types **mutate in place**. Naming follows the split
+(`With*`/`Without*` vs `Set*`/`Add*`/`Remove*`) with no exception; mutating types have no metadata
+methods (`x.Meta().Set(k, v)` writes the live store). The payload stays `any`. Fallible methods
+return `error` last; no chainable-error pattern. Rules and rationale: `design.md`, `naming.md`.

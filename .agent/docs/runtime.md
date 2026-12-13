@@ -13,14 +13,15 @@ one is in progress (another goroutine, or any hook or activation function of the
 waiting from inside the running mesh would deadlock. Released by the first defer `Run` registers,
 so it runs last, after `afterRun` and the runtime info reset, on every return path including panics.
 
-**Structure lock**: the same flag freezes the mesh's structure for the whole `Run`. The mesh's
-component collection is built with `fm.running.Load` as its `locked` func, each component hands its
-own `structureLocked` (owner collection locked?) to its two port collections, and a port asks its
-owner. So adding or removing components or ports, attaching ports and `PipeTo` (either end) fail
-with `ErrStructureLocked` and change nothing, from activations, every mesh hook and other
-goroutines alike. Per mesh: a mesh built and run inside an activation is not locked. Selections
-(`Filter`, `ByNames`) are read-only groups, so there is nothing to lock. It is a guard, not synchronization: a
-change racing the very start of `Run` from another goroutine is still unsupported.
+**Structure lock**: the same flag freezes the mesh's structure for the whole `Run`, `BeforeRun` to
+`AfterRun`. The component collection gets `fm.running.Load` as its `locked` func, each component
+passes its `structureLocked` to its two port collections, and a port asks its owner. Adding,
+removing, attaching or detaching components or ports, `PipeTo`/`Unpipe`/`UnpipeAll` (either end),
+`SetupHooks` at every level and `SetStateStore` fail with `ErrStructureLocked` (=
+`internal/collection.ErrLocked`) and change nothing, whether called from an activation, a hook or
+another goroutine. The `With*` options are not checked: they run before the object joins a mesh.
+The lock is per mesh: a mesh built and run inside an activation is not locked. It is a guard, not
+synchronization: a change racing the very start of `Run` is still a data race.
 
 Steps:
 
@@ -46,8 +47,8 @@ Steps:
    conditions are checked **before** the drain, so the final cycle's outputs are not flushed.
    With an inbox (`WithInbox`, see "Inbox" below), a natural stop or a livelock waits on the
    inbox instead of stopping.
-5. **`afterRun` hooks** fire in a defer. Their error is joined to the run's own error, if it has
-   one.
+5. **`afterRun` hooks** fire in a defer, with the **caller's** context (a fired time limit would
+   leave the run context done). Their error is joined to the run's own error, if it has one.
 6. **Runtime info reset** — a defer of its own, registered before the `afterRun` one so it runs
    after it: the mesh drops the run's `RuntimeInfo` (the caller keeps it) even when an `afterRun`
    hook panics. Anything `Run` must undo on return gets its own defer, never a line after a hook
@@ -193,18 +194,15 @@ a no-op.
      stops the run `n` cycles later, not `n+1`.
    - `n` stalled cycles in a row end the run. The error names each waiting component with its empty
      and non-empty input ports, plus a count of components with no input signals.
-   - A waiting component's outputs are flushed, so a cycle where a waiter holds signals on a
-     **piped** output port is not stalled either (`anyOutputToFlush`, checked last and only over
-     the activated components; the pending count is taken before the drain and would miss it). A
-     waiter that writes nothing, or only to unpiped ports, moves no signals, and the next cycle is
-     identical **as long as activation depends only on inputs**. A waiter that proceeds because
-     of its `State()`, the clock or the outside world is a false positive (with an open inbox the
-     mesh waits for the next message instead of failing); so is a hook that swaps
-     signals one for one. The reverse: a keeping waiter that writes to a piped port on every wait
-     is never stalled and runs to the cycle/time limit. Waiters that *drop* inputs never count as
-     stalled: next cycle they have no input (a natural stop), unless what they wrote loops back to
-     their own inputs. The pending count alone cannot tell, because
-     it is taken before the drain clears the dropped inputs.
+   - A waiter holding signals on a **piped** output port is not stalled: its outputs are flushed
+     (`anyOutputToFlush`, checked last, over activated components only; the pending count is
+     taken before the drain and would miss it). A waiter writing nothing, or only to unpiped
+     ports, repeats the same cycle **as long as activation depends only on inputs**.
+   - False positives: a waiter that proceeds because of its `State()`, the clock or the outside
+     world (with an open inbox the mesh waits instead of failing), and a hook that swaps signals
+     one for one. False negative: a keeping waiter that writes to a piped port on every wait runs
+     to the cycle/time limit. Waiters that *drop* inputs never stall: next cycle they have no
+     input, unless what they wrote loops back to their own inputs.
 
 In tests that expect a limit: with defaults, an infinite busy mesh stops after 1000 cycles or 5s,
 whichever comes first; a stalled mesh stops after 2 cycles via livelock detection.
@@ -243,13 +241,10 @@ run and the next run starts from the configured channel again (still closed: no 
 
 ### Cancellation is cooperative
 
-Go cannot preempt a goroutine, so:
-- The context is checked **between cycles**. A started cycle always runs to completion.
-- An activation function that ignores its context blocks the mesh while it runs; `Run` cannot
-  return before `wg.Wait()`.
-- So a mesh is only as interruptible as its slowest activation function. Pass the context to
-  anything that blocks; check `ctx.Err()` in long loops.
-- An already-canceled context runs **zero** cycles.
+Go cannot preempt a goroutine: the context is checked **between cycles**, and a started cycle runs
+to completion (`Run` cannot return before `wg.Wait()`). A mesh is only as interruptible as its
+slowest activation function, so pass the context to anything that blocks and check `ctx.Err()` in
+long loops.
 
 ### Panic reporting
 
@@ -277,9 +272,6 @@ complexity classes are what lasts.
   walks only the cycle's activation results. One active component among 10⁵ idle ones with four
   inputs each: ~5–9 → ~1.3–1.6 ms per cycle (4 vCPU Xeon, December 2026, noisy shared box).
   O(active) would need components to report readiness to the mesh, which is not done.
-- The drain resolves each activated component through the cycle's ready list, so a component an
-  `AfterCycle` hook removes from the mesh is still drained for the cycle it activated in. Removing
-  components mid-run is not supported (pipes into it dangle).
 - **Fan-in is linear.** Each delivery appends to the destination port's signal group
   (`port.putSignals` → `signal.Group.With`), which is amortized O(1) per signal: it appends in
   place at the tip of a shared array instead of copying the group. The same holds for an
@@ -297,22 +289,27 @@ complexity classes are what lasts.
 
 ## Component state
 
-`component.State` (values map plus optional store, one field on Component) persists across cycles and `Run`s. Only `ResetState()` or
-`WithInitialState` resets it. It needs no locks: a component activates at most once per cycle, in
-one goroutine.
+`component.State` is a struct (one field on `Component`): a `volatile` map, the live working
+copy, plus a `stateBackend`. It persists across cycles and `Run`s; only `ResetState()` resets it,
+and `WithInitialState` seeds it. It needs no locks: a component activates at most once per cycle,
+in one goroutine.
 
 API: `Has`, `Get`, `GetOrDefault`, `Set`, `SetIfAbsent`, `Upsert` (creates if missing), `Update`
-(only if present), `UpdateAndGet`, `Delete`, `All` (key order), and the generic `GetTyped[T](key)` (error on a missing
-key or wrong type). There is deliberately no panicking `Must` twin — return the error from the
-activation function.
+(only if present), `UpdateAndGet`, `Delete`, `All` (a copy of the map), and the generic
+`GetTyped[T](key)` (error on a missing key or wrong type). There is deliberately no panicking
+`Must` twin — return the error from the activation function.
 
-State store (`component/statestore.go`, contract in `statestore/`): opt-in write-back, set by
-`component.WithStateStore` / `SetStateStore`, per component only: the store is a component
-concern, and the mesh has no store API. `ResetState` marks the backend (`resetPending`): the next
-load replaces the stored keys instead of loading them, the next commit clears the mark, and a
-rollback drops it. `activate` loads before BeforeActivation, once per scope (reload
-after a move to another mesh; keys missing from the store are saved at load; failure →
-`ActivationCodeStateFailed`, function skipped), and `stateBackend.settle` runs after AfterActivation:
-commit on OK/waiting with `context.WithoutCancel`, roll back otherwise or on a failed save.
-`runActivationFunc` restores the encoded state between retry attempts, keeping the Go values of
-keys that still hold their snapshot value. `State` holds a `volatile` map (live working copy) and a `stateBackend`: `volatileBackend` (default, also set by `statestore.Noop{}`) does nothing and encodes nothing; `*stateSync` writes back to a store.
+**State store** (`component/statestore.go`; `Store`/`Codec`, `Memory`, `Noop`, `Gob`, `JSON` in
+`statestore/`, conformance suite in `statestore/statestoretest`):
+opt-in write-back, set per component by `component.WithStateStore(store, opts...)` or
+`SetStateStore`; the mesh has no store API. Backends: `volatileBackend` (default, also what
+`statestore.Noop{}` sets) does and encodes nothing; `*stateSync` writes back.
+- **Load** in `activate`, before `BeforeActivation`, once per scope (`StateScope()`: prefix + mesh
+  name + `/` + component name, so again after a move to another mesh). Stored values win; keys the
+  store lacks are saved at once. Failure → `ActivationCodeStateFailed`, function skipped.
+- **Settle** after `AfterActivation`: commit on OK/waiting with `context.WithoutCancel`, roll back
+  otherwise or on a failed save.
+- **Retry**: `runActivationFunc` restores the encoded state between attempts, keeping the Go values
+  of keys that still hold their snapshot value.
+- **`ResetState`** sets `resetPending`: a load replaces the stored keys instead of loading them;
+  the next commit clears the mark, a rollback drops it.
