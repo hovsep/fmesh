@@ -39,14 +39,15 @@ type FMesh struct {
 // New creates a new F-Mesh with the default configuration and applies any provided options.
 func New(name string, opts ...Option) (*FMesh, error) {
 	fm := &FMesh{
-		name:       name,
-		meta:       meta.New(),
-		components: component.NewOwningCollection(name),
-		logger:     newDefaultLogger(name),
-		config:     newDefaultConfig(),
-		hooks:      newHooks(),
-		plugins:    plugin.NewRegistry[*FMesh](),
+		name:    name,
+		meta:    meta.New(),
+		logger:  newDefaultLogger(name),
+		config:  newDefaultConfig(),
+		hooks:   newHooks(),
+		plugins: plugin.NewRegistry[*FMesh](),
 	}
+	// The structure is frozen for as long as Run is in progress.
+	fm.components = component.NewOwningCollection(name, fm.running.Load)
 	for _, opt := range opts {
 		if err := opt(fm); err != nil {
 			return nil, fmt.Errorf("fmesh %q option failed: %w", name, err)
@@ -106,8 +107,8 @@ func WithMeta[T meta.Value](key string, value T) Option {
 }
 
 // AddComponents adds components to the mesh. Returns an error if any component is invalid, has a
-// duplicate name or already belongs to a mesh (component.ErrAlreadyInMesh); then no component is
-// added or changed. The OnComponentAdded hooks run after all
+// duplicate name or already belongs to a mesh (component.ErrAlreadyInMesh), or while the mesh runs
+// (ErrStructureLocked); then no component is added or changed. The OnComponentAdded hooks run after all
 // components are added, for every component even when one fails, and a failing hook leaves them
 // added.
 //

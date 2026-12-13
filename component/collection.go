@@ -30,7 +30,11 @@ func NewCollection() *Collection {
 // behalf of the mesh named owner: Add attaches each component to it and fails
 // with ErrAlreadyInMesh for a component another mesh holds, Remove detaches.
 // A mesh builds its component collection with it.
-func NewOwningCollection(owner string) *Collection {
+//
+// locked reports whether the mesh is running. While it is, the collection and
+// its components' ports and pipes cannot change: those calls fail with an
+// error wrapping fmesh.ErrStructureLocked. A nil locked means never locked.
+func NewOwningCollection(owner string, locked func() bool) *Collection {
 	c := &Collection{meta: meta.New()}
 	c.keyedComponents = collection.NewOwningKeyed[*Component]("component", collection.Ownership[*Component]{
 		Name: owner,
@@ -43,6 +47,7 @@ func NewOwningCollection(owner string) *Collection {
 		Attach:   func(comp *Component) { comp.owner = c },
 		Detach:   func(comp *Component) { comp.owner = nil },
 		ErrOwned: ErrAlreadyInMesh,
+		Locked:   locked,
 	})
 	return c
 }
@@ -50,10 +55,11 @@ func NewOwningCollection(owner string) *Collection {
 // Meta returns the collection's own metadata store.
 func (c *Collection) Meta() *meta.Meta { return c.meta }
 
-// Remove deletes components by name and returns the collection.
-func (c *Collection) Remove(names ...string) *Collection {
-	c.keyedComponents.Remove(names...)
-	return c
+// Remove deletes components by name. Names that match nothing are ignored. An
+// owning collection detaches the removed components, and while its mesh runs
+// fails with fmesh.ErrStructureLocked, removing nothing.
+func (c *Collection) Remove(names ...string) error {
+	return c.keyedComponents.Remove(names...)
 }
 
 // Filter returns a new collection with components that match the predicate.

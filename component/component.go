@@ -34,15 +34,15 @@ type Component struct {
 // New creates a new component with the given name and options.
 func New(name string, opts ...Option) (*Component, error) {
 	c := &Component{
-		name:        name,
-		meta:        meta.New(),
-		inputPorts:  port.NewOwningCollection(name),
-		outputPorts: port.NewOwningCollection(name),
-		logger:      newDefaultLogger(name),
-		state:       newState(),
-		hooks:       newHooks(),
-		plugins:     plugin.NewRegistry[*Component](),
+		name:    name,
+		meta:    meta.New(),
+		logger:  newDefaultLogger(name),
+		state:   newState(),
+		hooks:   newHooks(),
+		plugins: plugin.NewRegistry[*Component](),
 	}
+	c.inputPorts = port.NewOwningCollection(name, c.structureLocked)
+	c.outputPorts = port.NewOwningCollection(name, c.structureLocked)
 
 	for _, opt := range opts {
 		if err := opt(c); err != nil {
@@ -95,6 +95,12 @@ func WithMeta[T meta.Value](key string, value T) Option {
 		c.meta.Set(key, value)
 		return nil
 	}
+}
+
+// structureLocked reports whether the component's mesh is running, which
+// freezes its ports and pipes.
+func (c *Component) structureLocked() bool {
+	return c.owner != nil && c.owner.Locked()
 }
 
 // MeshName returns the name of the mesh the component belongs to, or "" for a

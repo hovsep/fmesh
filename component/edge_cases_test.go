@@ -79,7 +79,7 @@ func TestComponent_PortOwnership(t *testing.T) {
 		require.NoError(t, c.Inputs().Add(in))
 		assert.Equal(t, "c", in.ComponentName())
 
-		c.Inputs().Remove("in")
+		require.NoError(t, c.Inputs().Remove("in"))
 		assert.Empty(t, in.ComponentName())
 	})
 

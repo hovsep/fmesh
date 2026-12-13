@@ -191,7 +191,7 @@ func TestKeyed_Remove(t *testing.T) {
 	k := NewKeyed[named]("widget")
 	require.NoError(t, k.Add("a", "b", "c"))
 
-	k.Remove("b", "missing")
+	require.NoError(t, k.Remove("b", "missing"))
 	assert.Equal(t, []named{"a", "c"}, slices.Collect(k.All()))
 }
 
@@ -213,7 +213,7 @@ func TestKeyed_Traversal(t *testing.T) {
 		visited = append(visited, item)
 		if item == "a" {
 			require.NoError(t, k.Add("d"))
-			k.Remove("c")
+			require.NoError(t, k.Remove("c"))
 		}
 	}
 	assert.Equal(t, []named{"a", "b", "c"}, visited, "a loop body may change the collection; the walk keeps its snapshot")
@@ -274,7 +274,7 @@ func TestKeyed_Ownership(t *testing.T) {
 		assert.True(t, IsOwning(k))
 		assert.Equal(t, "p", OwnerName(k))
 
-		k.Remove("a", "missing")
+		require.NoError(t, k.Remove("a", "missing"))
 		assert.Nil(t, a.owner)
 		assert.Same(t, k, b.owner)
 	})
@@ -300,7 +300,7 @@ func TestKeyed_Ownership(t *testing.T) {
 
 		view := NewKeyed[*child]("child")
 		require.NoError(t, view.Add(a))
-		view.Remove("a")
+		require.NoError(t, view.Remove("a"))
 		assert.Same(t, k, a.owner)
 		assert.False(t, IsOwning(view))
 		assert.Empty(t, OwnerName(view))

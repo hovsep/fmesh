@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/hovsep/fmesh/internal/collection"
 	"slices"
 
 	"github.com/hovsep/fmesh/meta"
@@ -300,10 +301,15 @@ func (p *Port) HasPipes() bool {
 // Flushing fans out the same *Signal pointers to every destination, so
 // payloads must be treated as immutable by all receiving components.
 // A failing pipe hook removes that pipe; pipes made earlier in the call stay.
+// While the mesh of either end runs, it fails with fmesh.ErrStructureLocked.
 func (p *Port) PipeTo(destPorts ...*Port) error {
 	for _, destPort := range destPorts {
 		if err := validatePipe(p, destPort); err != nil {
 			return fmt.Errorf("pipe validation failed: %w", err)
+		}
+		if p.locked() || destPort.locked() {
+			return fmt.Errorf("%w: cannot pipe %s.%s -> %s.%s",
+				collection.ErrLocked, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
 		}
 		index := p.pipes.Len()
 		p.pipes.add(destPort)
@@ -363,6 +369,11 @@ func ForwardWithFilter(ctx context.Context, source, dest *Port, p signal.Predica
 // ForwardWithMap applies mapperFunc to each signal and copies it to the dest port.
 func ForwardWithMap(ctx context.Context, source, dest *Port, mapperFunc signal.Mapper) error {
 	return dest.putSignals(ctx, signalsOf(source.Signals().Map(mapperFunc)))
+}
+
+// locked reports whether the port's mesh is running, which freezes its pipes.
+func (p *Port) locked() bool {
+	return p.owner != nil && p.owner.Locked()
 }
 
 // ComponentName returns the name of the component the port belongs to, or ""

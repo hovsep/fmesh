@@ -155,16 +155,16 @@ func TestCollection_Filter(t *testing.T) {
 func TestCollection_Remove(t *testing.T) {
 	t.Run("removes specified components", func(t *testing.T) {
 		collection := newCol("c1", "c2", "c3")
-		result := collection.Remove("c1", "c3")
-		assert.Equal(t, 1, result.Len())
-		assert.NotNil(t, result.ByName("c2"))
-		assert.Nil(t, result.ByName("c1"))
+		require.NoError(t, collection.Remove("c1", "c3"))
+		assert.Equal(t, 1, collection.Len())
+		assert.NotNil(t, collection.ByName("c2"))
+		assert.Nil(t, collection.ByName("c1"))
 	})
 
 	t.Run("handles non-existent names gracefully", func(t *testing.T) {
 		collection := newCol("c1")
-		result := collection.Remove("nonexistent")
-		assert.Equal(t, 1, result.Len())
+		require.NoError(t, collection.Remove("nonexistent"))
+		assert.Equal(t, 1, collection.Len())
 	})
 }
 
