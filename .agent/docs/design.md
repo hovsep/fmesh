@@ -6,8 +6,9 @@ invariants and per-package rules behind them.
 ## Invariants
 
 **`*signal.Signal` and `*signal.Group` are copy-on-write.** Mutating methods return a new value and
-never modify the receiver. `cloneSignal(s)` is the one clone primitive (nil-safe) — use it in every
-CoW method. `meta.Meta.Clone()` (nil-receiver safe) is the same for metadata.
+never modify the receiver. Every CoW method clones through one of two primitives: `cloneSignal(s)`
+(nil-safe), and `cloneForMeta(s)` for metadata writers, whose copy always has a metadata store.
+`meta.Meta.Clone()` (nil-receiver safe) is the same for metadata.
 
 **Appending to a `signal.Group` is amortized O(1), not a full copy.** `With`, `WithPayloads` and
 `Join` go through `appendShared`, the one place that writes into a group's backing array. Groups
@@ -100,7 +101,7 @@ saved again nor re-decoded on rollback. Nothing else uses `reflect`.
 ## Package notes
 
 - **`signal`**
-  - `payload` is `[]any{value}` (a one-element slice, so `nil` is valid).
+  - `payload` is a plain `any` field; `nil` is a valid payload.
   - Predicate combinators and metadata predicates (`HasMeta`, `HasAnyMeta`, `MetaEquals[T]`,
     `MetaContains`) live in `predicates.go`.
   - Typed payload accessors are generic methods in `typed.go`: `As[T]()` (error on nil signal,
