@@ -165,16 +165,18 @@ func (p *Port) Signals() *signal.Group {
 }
 
 // PutSignals adds signals to the port, restoring it when an OnSignalsAdded hook
-// fails. It is for seeding, so the hook gets context.Background(); during a run
-// use PutSignalGroupsContext.
+// fails. The hook gets context.Background(), both for seeding and for an
+// activation function that writes its outputs. Code that must pass the run
+// context to the hook uses PutSignalGroupsContext.
 func (p *Port) PutSignals(signals ...*signal.Signal) error {
 	p.mustExist()
 	return p.putSignals(context.Background(), signals)
 }
 
 // PutSignalGroupsContext is PutSignalGroups with a context for the
-// OnSignalsAdded hook, for delivery during a run on the run's goroutine (the
-// mesh inbox). Like every port method it is not safe for concurrent use.
+// OnSignalsAdded hook, for engine code that delivers signals during a run: the
+// mesh inbox and the restore of outputs between retry attempts. Like every port
+// method it is not safe for concurrent use.
 func (p *Port) PutSignalGroupsContext(ctx context.Context, signalGroups ...*signal.Group) error {
 	p.mustExist()
 	for _, group := range signalGroups {

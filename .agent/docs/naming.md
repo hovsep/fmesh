@@ -41,7 +41,7 @@ the exact `*slog.Logger` that was passed in.
 
 Seeding methods take no context (`PutSignals`; see CLAUDE.md "Context"). When code must call one
 during a run and pass the run context to its hooks, add a `<Method>Context(ctx, ...)` variant with
-ctx first, as `database/sql` does: `port.PutSignalGroupsContext` (used by the mesh inbox, whose messages carry a group). Add one
+ctx first, as `database/sql` does: `port.PutSignalGroupsContext` (used by the mesh inbox, whose messages carry a group, and by the restore of outputs between retry attempts). Add one
 only for a real caller; `PutSignals` and `PutPayloads` have none.
 
 ## Metadata operations
