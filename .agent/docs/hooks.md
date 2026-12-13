@@ -155,5 +155,5 @@ import `fmesh`, so `fmesh` can never import them: fmesh's own tests use a small 
 
 | Plugin | What it does |
 |---|---|
-| `plugins/autowire` — `autowire.Prefixed(prefix)` / `Broadcast(name)` / `BroadcastAs(out, in)` / `&autowire.Autowire{InputNameFor: ...}` | Pipes ports by naming convention, in both directions on every arrival, so `AddComponents` order does not matter. Each convention is a separate plugin instance with its own `PluginName`. |
+| `plugins/autowire` — mesh options `autowire.WithPrefixed(prefix)` / `WithBroadcast(name)` / `WithBroadcastAs(out, in)` / `WithRule(name, fn)` | Pipes ports by naming convention, in both directions on every arrival, so `AddComponents` order does not matter. Each option adds its own plugin, named `autowire.PluginPrefix + ...`. |
 | `plugins/profiler` — `profiler.New(modes...)` | Mesh-centric measurement: run/cycle/activation timing, per-pipe throughput, per-cycle timeline. Every number is mesh-attributable; it measures nothing process-wide. |
