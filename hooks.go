@@ -93,62 +93,38 @@ func validateMeshStructure(_ context.Context, fm *FMesh) error {
 	return nil
 }
 
-// validatePipes checks both ends of every pipe into or out of c. Ports without
-// pipes are skipped before their pipes are walked, so a run of a big, sparsely
-// wired mesh does not pay an iterator per port.
+// validatePipes checks that every pipe into or out of c ends on a port this
+// mesh holds. Ports without pipes are skipped before their pipes are walked,
+// so a run of a big, sparsely wired mesh does not pay an iterator per port.
 func (fm *FMesh) validatePipes(c *component.Component) error {
-	for out := range c.Outputs().All() {
-		if !out.HasPipes() {
-			continue
-		}
-		for dest := range out.Pipes().All() {
-			if err := fm.validatePipeEnd(out, dest, "destination"); err != nil {
-				return err
+	for _, ports := range [2]*port.Collection{c.Outputs(), c.Inputs()} {
+		for p := range ports.All() {
+			if !p.HasPipes() {
+				continue
 			}
-		}
-	}
-	for in := range c.Inputs().All() {
-		if !in.HasPipes() {
-			continue
-		}
-		for src := range in.Pipes().All() {
-			if err := fm.validatePipeEnd(src, in, "source"); err != nil {
-				return err
+			for peer := range p.Pipes().All() {
+				if !fm.holds(peer) {
+					return fmt.Errorf("pipe %s: %s is not a port of this mesh", pipeName(p, peer), portPath(peer))
+				}
 			}
 		}
 	}
 	return nil
 }
 
-// validatePipeEnd checks that one end of the pipe from -> to, its source or its
-// destination, is a port of a component this mesh holds. It compares
-// identities, not names: a same-named component of another mesh is not this
-// mesh's.
-func (fm *FMesh) validatePipeEnd(from, to *port.Port, end string) error {
-	p := to
-	if end == "source" {
-		p = from
-	}
-	owner := p.ComponentName()
-	if owner == "" {
-		return fmt.Errorf("pipe %s: the %s belongs to no component", pipeName(from, to), end)
-	}
-	var held *port.Port
-	if c := fm.Components().ByName(owner); c != nil {
-		held = c.Inputs().ByName(p.Name())
-		if end == "source" {
-			held = c.Outputs().ByName(p.Name())
-		}
-	}
-	if held != p {
-		return fmt.Errorf("pipe %s: the %s is on a component that is not in this mesh", pipeName(from, to), end)
-	}
-	return nil
+// holds reports whether p is a port of a component in this mesh. It compares
+// identities, not names: a same-named port of another mesh is not this mesh's.
+func (fm *FMesh) holds(p *port.Port) bool {
+	c := fm.Components().ByName(p.ComponentName())
+	return c != nil && (c.Inputs().ByName(p.Name()) == p || c.Outputs().ByName(p.Name()) == p)
 }
 
-// pipeName names a pipe by its ends, component.port where a port has one.
-func pipeName(from, to *port.Port) string {
-	return portPath(from) + " -> " + portPath(to)
+// pipeName names the pipe between p and peer by its ends, source first.
+func pipeName(p, peer *port.Port) string {
+	if p.IsInput() {
+		p, peer = peer, p
+	}
+	return portPath(p) + " -> " + portPath(peer)
 }
 
 func portPath(p *port.Port) string {
