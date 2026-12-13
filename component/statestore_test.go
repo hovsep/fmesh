@@ -110,6 +110,77 @@ func TestStateStore_CommitAndContinue(t *testing.T) {
 	assert.Equal(t, map[string]any{"count": 3}, stored(t, store, "/counter"))
 }
 
+// tally adds one to "n", starting from zero when the key is missing (after
+// ResetState), and fails on "fail".
+func tally(store statestore.Store) *Component {
+	return mustNew("tally",
+		WithInputs("in"),
+		WithStateStore(store),
+		WithActivationFunc(func(_ context.Context, this *Component) error {
+			n, _ := this.State().GetOrDefault("n", 0).(int)
+			this.State().Set("n", n+1)
+			if p, _ := this.InputByName("in").Signals().FirstAs[string](); p == "fail" {
+				return errors.New("boom")
+			}
+			return nil
+		}))
+}
+
+func TestStateStore_ResetStateAfterALoad(t *testing.T) {
+	store := statestore.NewMemory()
+	c := tally(store)
+	c.State().Set("extra", "x")
+	activate(t, c, "ok")
+	activate(t, c, "ok")
+	assert.Equal(t, map[string]any{"n": 2, "extra": "x"}, stored(t, store, "/tally"))
+
+	c.ResetState()
+	activate(t, c, "ok")
+	assert.Equal(t, map[string]any{"n": 1}, stored(t, store, "/tally"), "the commit deletes the keys the reset removed")
+}
+
+func TestStateStore_ResetStateBeforeTheFirstLoad(t *testing.T) {
+	store := statestore.NewMemory()
+	first := tally(store)
+	first.State().Set("extra", "x")
+	activate(t, first, "ok")
+	activate(t, first, "ok")
+
+	// A new process: the component has not loaded its scope yet.
+	again := tally(store)
+	again.ResetState()
+	activate(t, again, "ok")
+	assert.Equal(t, 1, again.State().Get("n"), "the load does not bring the stored values back")
+	assert.False(t, again.State().Has("extra"))
+	assert.Equal(t, map[string]any{"n": 1}, stored(t, store, "/tally"))
+}
+
+func TestStateStore_ResetStateBeforeTheFirstLoadThenFailure(t *testing.T) {
+	store := statestore.NewMemory()
+	first := tally(store)
+	activate(t, first, "ok")
+	activate(t, first, "ok")
+
+	again := tally(store)
+	again.ResetState()
+	assert.Equal(t, ActivationCodeReturnedError, activate(t, again, "fail").Code())
+	assert.False(t, again.State().Has("n"), "rolled back to the reset state, which the load saved")
+	assert.Empty(t, stored(t, store, "/tally"))
+}
+
+func TestStateStore_ResetStateUndoneByARollback(t *testing.T) {
+	store := statestore.NewMemory()
+	c := tally(store)
+	activate(t, c, "ok")
+	activate(t, c, "ok")
+
+	c.ResetState()
+	assert.Equal(t, ActivationCodeReturnedError, activate(t, c, "fail").Code())
+	assert.Equal(t, 2, c.State().Get("n"), "a rollback drops the reset like any change since the last commit")
+	activate(t, c, "ok")
+	assert.Equal(t, map[string]any{"n": 3}, stored(t, store, "/tally"))
+}
+
 func TestStateStore_SavesOnlyChanges(t *testing.T) {
 	store := newFailingStore()
 	c := mustNew("c", WithInputs("in"), WithStateStore(store),

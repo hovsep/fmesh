@@ -2,6 +2,8 @@ package fmesh_test
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -51,6 +53,24 @@ func TestStateStore_StateOutlivesTheMesh(t *testing.T) {
 		assert.Equal(t, want, c.State().Get("n"), "each new mesh continues where the last one stopped")
 	}
 	assert.Equal(t, []string{"app/counter"}, store.Scopes())
+}
+
+func TestStateStore_ResetWhileOutOfTheMesh(t *testing.T) {
+	store := statestore.NewMemory()
+	fm, c := counterMesh(t, nil, component.WithStateStore(store))
+	c.State().Set("extra", "x")
+	runOnce(t, fm, c)
+	runOnce(t, fm, c)
+	require.NoError(t, fm.RemoveComponents(c.Name()))
+
+	c.ResetState()
+	c.State().Set("n", 0)
+	require.NoError(t, fm.AddComponents(c))
+	runOnce(t, fm, c)
+	assert.Equal(t, 1, c.State().Get("n"))
+	raw, err := store.Load(context.Background(), "app/counter")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"n"}, slices.Sorted(maps.Keys(raw)), "the reset deleted extra from the store")
 }
 
 func TestStateStore_MovedComponentWritesItsWholeState(t *testing.T) {
