@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/hovsep/fmesh/internal/collection"
+	"github.com/hovsep/fmesh/internal/plugin"
 	"github.com/hovsep/fmesh/meta"
 	"github.com/hovsep/fmesh/signal"
 )
@@ -38,8 +39,9 @@ type Port struct {
 	signals     *signal.Group
 	// pipes holds the ports at the other end of this port's pipes: destinations
 	// for an output, sources for an input. PipeTo keeps both ends in step.
-	pipes *Group
-	hooks *Hooks
+	pipes   *Group
+	hooks   *Hooks
+	plugins plugin.Registry[*Port]
 	// owner is the component side (inputs or outputs) that holds this port, set
 	// and cleared by that collection's Add and Remove. Nil for a free port. An
 	// input port also keeps its owner's signal counters.
@@ -69,6 +71,9 @@ func newPort(direction Direction, name string, opts ...Option) (*Port, error) {
 		if err := opt(p); err != nil {
 			return nil, fmt.Errorf("port %q option failed: %w", name, err)
 		}
+	}
+	if err := p.initPlugins(); err != nil {
+		return nil, err
 	}
 	return p, nil
 }

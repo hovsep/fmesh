@@ -28,7 +28,7 @@ func (r recorder) Init(t *target) error {
 func TestRegistry(t *testing.T) {
 	t.Run("empty registry initializes nothing", func(t *testing.T) {
 		tgt := &target{}
-		r := NewRegistry[*target]()
+		r := &Registry[*target]{}
 
 		require.NoError(t, r.InitAll(tgt))
 		assert.Empty(t, tgt.seen)
@@ -40,7 +40,7 @@ func TestRegistry(t *testing.T) {
 		// order is observable behavior. Ranging the map would make it vary
 		// between runs of the same binary.
 		tgt := &target{}
-		r := NewRegistry[*target]()
+		r := &Registry[*target]{}
 		require.NoError(t, r.Add(recorder{name: "zulu"}, recorder{name: "alpha"}, recorder{name: "mike"}))
 
 		require.NoError(t, r.InitAll(tgt))
@@ -48,7 +48,7 @@ func TestRegistry(t *testing.T) {
 	})
 
 	t.Run("a registered plugin is queryable by name", func(t *testing.T) {
-		r := NewRegistry[*target]()
+		r := &Registry[*target]{}
 		require.NoError(t, r.Add(recorder{name: "alpha"}))
 
 		assert.True(t, r.Has("alpha"))
@@ -56,7 +56,7 @@ func TestRegistry(t *testing.T) {
 	})
 
 	t.Run("a duplicate name is rejected", func(t *testing.T) {
-		r := NewRegistry[*target]()
+		r := &Registry[*target]{}
 		require.NoError(t, r.Add(recorder{name: "alpha"}))
 
 		err := r.Add(recorder{name: "alpha"})
@@ -66,7 +66,7 @@ func TestRegistry(t *testing.T) {
 
 	t.Run("a failing plugin stops initialization", func(t *testing.T) {
 		tgt := &target{}
-		r := NewRegistry[*target]()
+		r := &Registry[*target]{}
 		require.NoError(t, r.Add(
 			recorder{name: "alpha"},
 			recorder{name: "mike", err: errors.New("no")},
