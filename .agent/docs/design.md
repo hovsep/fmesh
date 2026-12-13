@@ -165,11 +165,10 @@ nothing per instance and render normally in godoc. Two limits:
 - **`component`**
   - `State` is `map[string]any` and persists across cycles and `Run`s ([runtime.md](runtime.md)).
   - Constructor: `component.New(name, opts...) (*Component, error)` with functional options.
-  - Ports, two styles: by name (`WithInputs`/`AddInputs`, `WithIndexedInputs("i", 1, 3)` →
-    `i1..i3`) or by attaching pre-built `port.NewInput` ports (`AttachInputPorts`). Port options
-    (`port.WithDescription`, `port.WithPlugins`, …) go through `WithInput(name, opts...)` /
-    `AddInput` for one port, or after the range of `WithIndexedInputs`/`AddIndexedInputs`, which
-    give every port the same options. `WithInputs` takes names only.
+  - Ports, three styles: by name (`WithInputs`/`AddInputs`, `WithIndexedInputs("i", 1, 3)` →
+    `i1..i3`), one name with port options (`WithInput(name, opts...)`/`AddInput`), or by attaching
+    pre-built `port.NewInput` ports (`AttachInputPorts`). The indexed forms take port options after
+    the range and give every port the same ones. `WithInputs` takes names only.
   - `LoopbackPipe(out, in)` wires a component to itself; such a mesh stops naturally only once the
     component stops emitting into the loop.
   - `ErrWaitDroppingInputs`/`ErrWaitKeepingInputs` (both wrap `ErrWaitingForInputs`) are scheduler

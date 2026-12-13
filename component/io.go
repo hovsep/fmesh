@@ -8,14 +8,16 @@ import (
 	"github.com/hovsep/fmesh/port"
 )
 
-// WithInputs is a component option that creates named input ports.
+// WithInputs is a component option that creates named input ports. For a port
+// with port options, use WithInput.
 func WithInputs(portNames ...string) Option {
 	return func(c *Component) error {
 		return c.addPorts(port.DirectionIn, portNames...)
 	}
 }
 
-// WithOutputs is a component option that creates named output ports.
+// WithOutputs is a component option that creates named output ports. For a
+// port with port options, use WithOutput.
 func WithOutputs(portNames ...string) Option {
 	return func(c *Component) error {
 		return c.addPorts(port.DirectionOut, portNames...)
@@ -139,13 +141,15 @@ func (c *Component) attachPorts(direction port.Direction, ports ...*port.Port) e
 }
 
 // AddInputs creates input ports by name and attaches them to the component.
-// Returns an error if any port cannot be created.
+// Returns an error if any port cannot be created. For a port with port options,
+// use AddInput.
 func (c *Component) AddInputs(portNames ...string) error {
 	return c.addPorts(port.DirectionIn, portNames...)
 }
 
 // AddOutputs creates output ports by name and attaches them to the component.
-// Returns an error if any port cannot be created.
+// Returns an error if any port cannot be created. For a port with port options,
+// use AddOutput.
 func (c *Component) AddOutputs(portNames ...string) error {
 	return c.addPorts(port.DirectionOut, portNames...)
 }
