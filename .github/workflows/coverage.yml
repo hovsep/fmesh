@@ -1,0 +1,60 @@
+name: Coverage
+
+# Publishes the coverage report of main to GitHub Pages, with no third-party
+# service: https://hovsep.github.io/fmesh/ (report) and
+# https://hovsep.github.io/fmesh/coverage.svg (README badge).
+#
+# One-time repository setting: Settings > Pages > Build and deployment >
+# Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push replaces a queued one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the coverage site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The same figures as `make cover`: -coverpkg=./... so the integration
+      # suites count. No -race here; the CI workflow already runs it.
+      - name: Build the site
+        run: make cover-site
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
