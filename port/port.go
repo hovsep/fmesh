@@ -360,9 +360,9 @@ func (p *Port) triggerPipeHooks(destPort *Port) error {
 }
 
 // Unpipe removes one pipe from this port to each destination: the reverse of
-// PipeTo, so a pair piped twice needs two Unpipe calls. Every destination is
-// checked first, and on ErrNotPiped, a wrong direction or a nil port nothing
-// is removed. While the mesh of either end runs it fails with
+// PipeTo, so a pair piped twice needs two Unpipe calls (or UnpipeAll). Every
+// destination is checked first, and on ErrNotPiped, a wrong direction or a nil
+// port nothing is removed. While the mesh of either end runs it fails with
 // fmesh.ErrStructureLocked.
 //
 // OnOutboundUnpipe on this port and OnInboundUnpipe on the destination run
@@ -372,22 +372,63 @@ func (p *Port) Unpipe(destPorts ...*Port) error {
 	// Checked against what is left, so naming a destination twice needs two pipes.
 	remaining := slices.Clone(p.pipes.raw())
 	for _, destPort := range destPorts {
-		if err := validatePipe(p, destPort); err != nil {
-			return fmt.Errorf("unpipe validation failed: %w", err)
-		}
-		if p.locked() || destPort.locked() {
-			return fmt.Errorf("%w: cannot unpipe %s.%s -> %s.%s",
-				collection.ErrLocked, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
+		if err := p.checkUnpipe(destPort); err != nil {
+			return err
 		}
 		i := slices.Index(remaining, destPort)
 		if i < 0 {
-			return fmt.Errorf("%w: %s.%s -> %s.%s", ErrNotPiped, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
+			return p.errNotPiped(destPort)
 		}
 		remaining = slices.Delete(remaining, i, i+1)
 	}
+	return p.unpipe(destPorts)
+}
 
-	// Every pipe goes before any hook fires, so a hook that changes the
-	// wiring cannot pull a pipe out from under the rest of the call.
+// UnpipeAll removes every pipe from this port to each destination, however
+// many times the pair was piped. It fails as Unpipe does, ErrNotPiped included
+// for a destination with no pipe, and runs the unpipe hooks once per removed
+// pipe.
+func (p *Port) UnpipeAll(destPorts ...*Port) error {
+	var removed []*Port
+	for _, destPort := range destPorts {
+		if err := p.checkUnpipe(destPort); err != nil {
+			return err
+		}
+		if slices.Contains(removed, destPort) {
+			continue // already counted every pipe to it
+		}
+		n := p.pipes.Count(func(q *Port) bool { return q == destPort })
+		if n == 0 {
+			return p.errNotPiped(destPort)
+		}
+		for range n {
+			removed = append(removed, destPort)
+		}
+	}
+	return p.unpipe(removed)
+}
+
+// checkUnpipe validates one destination of Unpipe or UnpipeAll.
+func (p *Port) checkUnpipe(destPort *Port) error {
+	if err := validatePipe(p, destPort); err != nil {
+		return fmt.Errorf("unpipe validation failed: %w", err)
+	}
+	if p.locked() || destPort.locked() {
+		return fmt.Errorf("%w: cannot unpipe %s.%s -> %s.%s",
+			collection.ErrLocked, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
+	}
+	return nil
+}
+
+func (p *Port) errNotPiped(destPort *Port) error {
+	return fmt.Errorf("%w: %s.%s -> %s.%s", ErrNotPiped, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
+}
+
+// unpipe removes one pipe per entry of destPorts, all checked to exist, then
+// fires the unpipe hooks. Every pipe goes before any hook fires, so a hook
+// that changes the wiring cannot pull a pipe out from under the rest of the
+// call.
+func (p *Port) unpipe(destPorts []*Port) error {
 	for _, destPort := range destPorts {
 		p.pipes.setPorts(removeFirst(p.pipes.raw(), destPort))
 		destPort.pipes.setPorts(removeFirst(destPort.pipes.raw(), p))
