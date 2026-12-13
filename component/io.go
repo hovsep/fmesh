@@ -84,14 +84,13 @@ func (c *Component) addIndexedPorts(direction port.Direction, prefix string, sta
 	return c.attach(side, ports, "add indexed")
 }
 
-// attach adds already-built ports to one side and adopts them. verb names what the
+// attach adds already-built ports to one side, which owns them. verb names what the
 // caller was doing, and is a constant so the message costs nothing unless Add
 // fails — building it eagerly cost an allocation on every port added.
 func (c *Component) attach(side portSide, ports []*port.Port, verb string) error {
 	if err := side.ports.Add(ports...); err != nil {
 		return fmt.Errorf("failed to %s %s ports: %w", verb, side.name, err)
 	}
-	side.ports.SetParentComponent(c)
 	return nil
 }
 

@@ -70,36 +70,41 @@ func logActivationResults(ctx context.Context, cc *CycleContext) error {
 	return nil
 }
 
-// validateMeshStructure runs before every run, so components added between runs
+// validateMeshStructure runs before every run, so changes made between runs
 // are validated too. Components are validated in name order so errors are
 // deterministic.
+//
+// Components and ports cannot point at the wrong container: an owning
+// collection sets the link and a second owner is refused. What can still go
+// wrong is a pipe whose destination is not part of this mesh, because a pipe
+// is made between two ports, before or after their components join a mesh.
 func validateMeshStructure(_ context.Context, fm *FMesh) error {
 	if fm.Components().IsEmpty() {
 		return ErrNoComponents
 	}
 	for c := range fm.Components().All() {
-		if err := validateComponentStructure(fm, c); err != nil {
+		if err := validatePipes(fm, c); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateComponentStructure(fm *FMesh, c *component.Component) error {
-	if c.ParentMesh() != fm {
-		return fmt.Errorf("component %q has wrong parent mesh", c.Name())
-	}
+// validatePipes checks that every pipe out of c ends on an input port of a
+// component of this mesh. It compares identities, not names: a component of
+// another mesh that happens to share a name is not this mesh's.
+func validatePipes(fm *FMesh, c *component.Component) error {
 	for p := range c.Outputs().All() {
-		if p.ParentComponent() != c {
-			return fmt.Errorf("output port %q has wrong parent component in component %q", p.Name(), c.Name())
-		}
 		for dest := range p.Pipes().All() {
-			destComponent, ok := dest.ParentComponent().(*component.Component)
-			if !ok || destComponent == nil {
-				return fmt.Errorf("destination port %q has invalid parent component", dest.Name())
+			destName := dest.ComponentName()
+			if destName == "" {
+				return fmt.Errorf("pipe %s.%s -> %s leads to a port that belongs to no component",
+					c.Name(), p.Name(), dest.Name())
 			}
-			if destComponent.ParentMesh() != fm {
-				return fmt.Errorf("destination component %q belongs to a different mesh", destComponent.Name())
+			destComponent := fm.Components().ByName(destName)
+			if destComponent == nil || destComponent.InputByName(dest.Name()) != dest {
+				return fmt.Errorf("pipe %s.%s -> %s.%s leads to a component that is not in this mesh",
+					c.Name(), p.Name(), destName, dest.Name())
 			}
 		}
 	}

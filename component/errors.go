@@ -29,3 +29,7 @@ var (
 	// the wrong one loses data silently.
 	ErrWaitKeepingInputs = fmt.Errorf("%w: keeping the signals for the next cycle", ErrWaitingForInputs)
 )
+
+// ErrAlreadyInMesh is returned when a component that belongs to a mesh is added
+// to another one. A component belongs to one mesh at a time.
+var ErrAlreadyInMesh = errors.New("component already belongs to a mesh")

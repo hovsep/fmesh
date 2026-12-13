@@ -30,16 +30,16 @@ type Option func(*Port) error
 
 // Port defines a connectivity point of a component.
 type Port struct {
-	name            string
-	direction       Direction
-	description     string
-	meta            *meta.Meta
-	signals         *signal.Group
-	pipes           *Group // Outbound pipes
-	parentComponent ParentComponent
-	hooks           *Hooks
-	// owner is the collection that keeps signal counters for this port: the
-	// component side that adopted it. Nil for a free port.
+	name        string
+	direction   Direction
+	description string
+	meta        *meta.Meta
+	signals     *signal.Group
+	pipes       *Group // Outbound pipes
+	hooks       *Hooks
+	// owner is the component side (inputs or outputs) that holds this port, set
+	// and cleared by that collection's Add and Remove. Nil for a free port. An
+	// input port also keeps its owner's signal counters.
 	owner *Collection
 }
 
@@ -127,7 +127,7 @@ func (p *Port) Pipes() *Group {
 func (p *Port) setSignals(signalsGroup *signal.Group) {
 	before := p.signals.Len()
 	p.signals = signalsGroup
-	if p.owner != nil {
+	if p.owner != nil && p.direction == DirectionIn {
 		p.owner.track(before, signalsGroup.Len())
 	}
 }
@@ -365,13 +365,13 @@ func ForwardWithMap(ctx context.Context, source, dest *Port, mapperFunc signal.M
 	return dest.putSignals(ctx, signalsOf(source.Signals().Map(mapperFunc)))
 }
 
-// ParentComponent returns the port's parent component.
-func (p *Port) ParentComponent() ParentComponent {
-	return p.parentComponent
-}
-
-func (p *Port) setParentComponent(parentComponent ParentComponent) {
-	p.parentComponent = parentComponent
+// ComponentName returns the name of the component the port belongs to, or ""
+// for a port that belongs to none.
+func (p *Port) ComponentName() string {
+	if p.owner == nil {
+		return ""
+	}
+	return p.owner.OwnerName()
 }
 
 // SetupHooks configures port hooks using a closure.

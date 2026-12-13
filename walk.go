@@ -12,7 +12,7 @@ type Visitor interface {
 	VisitComponent(c *component.Component) error
 	VisitPort(c *component.Component, p *port.Port) error
 	// VisitPipe is called once per pipe; both ports report their component
-	// through ParentComponent.
+	// through ComponentName.
 	VisitPipe(from, to *port.Port) error
 }
 

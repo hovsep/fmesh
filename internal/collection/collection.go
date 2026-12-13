@@ -122,6 +122,10 @@ type Named interface {
 
 // Keyed is a name-indexed collection with deterministic name-ordered
 // traversal. It cannot carry two items with the same name.
+//
+// A Keyed built by NewOwningKeyed owns its items: each item points back at the
+// one owning collection that holds it, Add sets that link and Remove clears it.
+// That is the only link from a child to its container anywhere in fmesh.
 type Keyed[T Named] struct {
 	byName map[string]T
 	// ordered holds the same items sorted by name, for traversal. It is rebuilt
@@ -129,14 +133,53 @@ type Keyed[T Named] struct {
 	ordered []T
 	// kind is the element noun used in error messages, e.g. "port".
 	kind string
+	// own is nil for a collection that does not own its items (a view).
+	own *Ownership[T]
+}
+
+// Ownership is how an owning Keyed reaches the link on its items. The item
+// types keep that link unexported in their own package, so the package hands
+// the collection closures instead of exposing a setter.
+type Ownership[T any] struct {
+	// Owner is the name of what owns the collection, such as a component.
+	Owner string
+	// OwnerOf reports the name of the owner an item already belongs to.
+	OwnerOf func(T) (owner string, owned bool)
+	// Attach links the item to the collection; Detach clears the link.
+	Attach func(T)
+	Detach func(T)
+	// ErrOwned is the sentinel Add wraps when an item already has an owner.
+	ErrOwned error
 }
 
 // NewKeyed creates an empty collection whose error messages call elements kind.
+// It does not own its items: adding an item to it leaves the item's owner alone.
 func NewKeyed[T Named](kind string) *Keyed[T] {
 	return &Keyed[T]{
 		byName: make(map[string]T),
 		kind:   kind,
 	}
+}
+
+// NewOwningKeyed creates an empty collection that owns its items (see Keyed).
+func NewOwningKeyed[T Named](kind string, own Ownership[T]) *Keyed[T] {
+	k := NewKeyed[T](kind)
+	k.own = &own
+	return k
+}
+
+// Owning reports whether the collection owns its items.
+func (k *Keyed[T]) Owning() bool {
+	return k.own != nil
+}
+
+// OwnerName returns the name of the collection's owner, or "" for a
+// collection that owns nothing.
+func (k *Keyed[T]) OwnerName() string {
+	if k.own == nil {
+		return ""
+	}
+	return k.own.Owner
 }
 
 func byName[T Named](a, b T) int {
@@ -149,7 +192,8 @@ func (k *Keyed[T]) ByName(name string) T {
 }
 
 // Add adds items and returns an error on a name conflict, with the collection
-// or within items. On error nothing is added.
+// or within items, or, for an owning collection, on an item that already has an
+// owner. On error nothing is added.
 //
 // The new items are merged into the sorted list in one pass, so adding n items
 // at once costs O(n log n), not a re-sort per item. The list is replaced, never
@@ -163,9 +207,17 @@ func (k *Keyed[T]) Add(items ...T) error {
 			return fmt.Errorf("%s %q already exists", k.kind, item.Name())
 		}
 		seen[item.Name()] = struct{}{}
+		if k.own != nil {
+			if owner, owned := k.own.OwnerOf(item); owned {
+				return fmt.Errorf("%w: %s %q belongs to %q, remove it there first", k.own.ErrOwned, k.kind, item.Name(), owner)
+			}
+		}
 	}
 	for _, item := range items {
 		k.byName[item.Name()] = item
+		if k.own != nil {
+			k.own.Attach(item)
+		}
 	}
 
 	added := slices.SortedFunc(slices.Values(items), byName[T])
@@ -186,10 +238,18 @@ func (k *Keyed[T]) Add(items ...T) error {
 	return nil
 }
 
-// Remove deletes items by name. Names that match nothing are ignored.
+// Remove deletes items by name. Names that match nothing are ignored. An owning
+// collection detaches the items it removes.
 func (k *Keyed[T]) Remove(names ...string) {
 	for _, name := range names {
+		item, ok := k.byName[name]
+		if !ok {
+			continue
+		}
 		delete(k.byName, name)
+		if k.own != nil {
+			k.own.Detach(item)
+		}
 	}
 	k.ordered = slices.DeleteFunc(slices.Clone(k.ordered), func(item T) bool {
 		_, kept := k.byName[item.Name()]

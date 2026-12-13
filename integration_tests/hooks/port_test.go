@@ -185,8 +185,8 @@ func TestPortHooks_OnSignalsDeliveredNamesBothEnds(t *testing.T) {
 		h.OnSignalsDelivered(func(ctx context.Context, d *port.SignalsDeliveredContext) error {
 			_, hasDeadline = ctx.Deadline()
 			edges = append(edges, edge{
-				from: d.SourcePort.ParentComponent().Name() + "." + d.SourcePort.Name(),
-				to:   d.DestinationPort.ParentComponent().Name() + "." + d.DestinationPort.Name(),
+				from: d.SourcePort.ComponentName() + "." + d.SourcePort.Name(),
+				to:   d.DestinationPort.ComponentName() + "." + d.DestinationPort.Name(),
 			})
 			return nil
 		})

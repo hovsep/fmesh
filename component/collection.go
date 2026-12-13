@@ -17,12 +17,34 @@ type Collection struct {
 	meta *meta.Meta
 }
 
-// NewCollection creates an empty collection.
+// NewCollection creates an empty collection that does not own its components:
+// adding a component to it does not change the mesh the component belongs to.
 func NewCollection() *Collection {
 	return &Collection{
 		keyedComponents: collection.NewKeyed[*Component]("component"),
 		meta:            meta.New(),
 	}
+}
+
+// NewOwningCollection creates an empty collection that owns its components on
+// behalf of the mesh named owner: Add attaches each component to it and fails
+// with ErrAlreadyInMesh for a component another mesh holds, Remove detaches.
+// A mesh builds its component collection with it.
+func NewOwningCollection(owner string) *Collection {
+	c := &Collection{meta: meta.New()}
+	c.keyedComponents = collection.NewOwningKeyed[*Component]("component", collection.Ownership[*Component]{
+		Owner: owner,
+		OwnerOf: func(comp *Component) (string, bool) {
+			if comp.owner == nil {
+				return "", false
+			}
+			return comp.owner.OwnerName(), true
+		},
+		Attach:   func(comp *Component) { comp.owner = c },
+		Detach:   func(comp *Component) { comp.owner = nil },
+		ErrOwned: ErrAlreadyInMesh,
+	})
+	return c
 }
 
 // Meta returns the collection's own metadata store.
