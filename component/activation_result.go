@@ -30,6 +30,8 @@ func (a ActivationResultCode) String() string {
 		return "Waiting for input (keep)"
 	case ActivationCodeHookFailed:
 		return "Hook failed"
+	case ActivationCodeStateFailed:
+		return "State store failed"
 	default:
 		return "Unknown code"
 	}
@@ -59,6 +61,11 @@ const (
 
 	// ActivationCodeHookFailed - a hook failed, preventing or disrupting activation.
 	ActivationCodeHookFailed
+
+	// ActivationCodeStateFailed - the component's state store failed to load,
+	// save, encode or decode its State (see SetStateStore). A failed load skips
+	// the activation function.
+	ActivationCodeStateFailed
 )
 
 // NewActivationResult creates the result of one activation of the named component.
@@ -96,9 +103,15 @@ func (ar *ActivationResult) Code() ActivationResultCode {
 }
 
 // IsError returns true when an activation result has an error.
-// Hook failures count as errors so they surface through the error handling strategy.
+// Hook and state store failures count as errors so they surface through the
+// error handling strategy.
 func (ar *ActivationResult) IsError() bool {
-	return (ar.code == ActivationCodeReturnedError || ar.code == ActivationCodeHookFailed) && len(ar.activationErrors) > 0
+	switch ar.code {
+	case ActivationCodeReturnedError, ActivationCodeHookFailed, ActivationCodeStateFailed:
+		return len(ar.activationErrors) > 0
+	default:
+		return false
+	}
 }
 
 // IsPanic returns true when an activation result is derived from panic.

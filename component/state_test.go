@@ -26,12 +26,12 @@ func TestComponent_WithInitialState(t *testing.T) {
 				state.Set("data", []byte{1, 2, 3})
 				state.Set("secret", "LEON")
 			})),
-			wantState: State{
+			wantState: State{backend: volatileBackend{}, volatile: map[string]any{
 				"battery": 100.00,
 				"speed":   200,
 				"data":    []byte{1, 2, 3},
 				"secret":  "LEON",
-			},
+			}},
 		},
 		{
 			name:      "with nil state initializer",
@@ -60,7 +60,7 @@ func TestComponent_ResetState(t *testing.T) {
 			},
 			assertions: func(t *testing.T, c *Component) {
 				c.ResetState()
-				assert.Empty(t, c.State(), "state should remain empty after reset")
+				assert.Empty(t, c.State().volatile, "state should remain empty after reset")
 			},
 		},
 		{
@@ -72,7 +72,7 @@ func TestComponent_ResetState(t *testing.T) {
 			},
 			assertions: func(t *testing.T, c *Component) {
 				c.ResetState()
-				assert.Empty(t, c.State(), "state should be empty after reset")
+				assert.Empty(t, c.State().volatile, "state should be empty after reset")
 			},
 		},
 		{
@@ -82,7 +82,7 @@ func TestComponent_ResetState(t *testing.T) {
 			},
 			assertions: func(t *testing.T, c *Component) {
 				c.ResetState()
-				assert.Empty(t, c.State(), "state should be empty after reset")
+				assert.Empty(t, c.State().volatile, "state should be empty after reset")
 				c.State().Set("new", 123)
 				assert.Equal(t, 123, c.State().Get("new"))
 			},

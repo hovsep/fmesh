@@ -34,13 +34,11 @@ func (c *Component) MaybeActivate(ctx context.Context) *ActivationResult {
 // a panic anywhere becomes a Panicked result. AfterActivation runs even when
 // BeforeActivation failed.
 func (c *Component) activate(ctx context.Context) *ActivationResult {
-	var result *ActivationResult
-	if err := triggerRecovering(ctx, c, c.hooks.beforeActivation.Trigger, c); err != nil {
-		// Activated, though the function was skipped: the drain clears its inputs
-		// like any failed activation's, instead of letting them pile up.
-		result = c.newResult(ActivationCodeHookFailed)
-		markHookFailed(result, "beforeActivation", err)
-	} else {
+	// A failed stage before the function is still an activation: the drain
+	// clears its inputs like any failed activation's, instead of letting them
+	// pile up.
+	result := c.beforeActivation(ctx)
+	if result == nil {
 		result = c.runActivationFunc(ctx)
 	}
 
@@ -51,7 +49,23 @@ func (c *Component) activate(ctx context.Context) *ActivationResult {
 			markHookFailed(result, "afterActivation", err)
 		}
 	}
+	c.state.backend.settle(ctx, c, result)
 	return result
+}
+
+// beforeActivation loads the stored state, if there is a store, then fires
+// the BeforeActivation hooks. It returns the failed result that skips the
+// activation function, or nil.
+func (c *Component) beforeActivation(ctx context.Context) *ActivationResult {
+	if err := c.state.backend.load(ctx, c); err != nil {
+		return c.newResult(ActivationCodeStateFailed, err)
+	}
+	if err := triggerRecovering(ctx, c, c.hooks.beforeActivation.Trigger, c); err != nil {
+		result := c.newResult(ActivationCodeHookFailed)
+		markHookFailed(result, "beforeActivation", err)
+		return result
+	}
+	return nil
 }
 
 // runActivationFunc runs the activation function and turns its outcome into a result.
@@ -62,6 +76,17 @@ func (c *Component) runActivationFunc(ctx context.Context) (result *ActivationRe
 			result = c.newResult(ActivationCodePanicked, append([]error{c.panicError(r)}, failures...)...)
 		}
 	}()
+
+	// With a state store, State goes back to how the activation found it
+	// before each new attempt.
+	var state map[string][]byte
+	if c.attempts > 1 {
+		snapshot, err := c.state.backend.snapshot(c)
+		if err != nil {
+			return c.newResult(ActivationCodeStateFailed, err)
+		}
+		state = snapshot
+	}
 
 	for attempt := 1; ; attempt++ {
 		var outputs map[*port.Port]*signal.Group
@@ -88,6 +113,11 @@ func (c *Component) runActivationFunc(ctx context.Context) (result *ActivationRe
 		if restoreErr := c.restoreOutputs(ctx, outputs); restoreErr != nil {
 			return c.newResult(ActivationCodeReturnedError,
 				append(failures, fmt.Errorf("component returned an error: %w", restoreErr))...)
+		}
+		if state != nil {
+			if restoreErr := c.state.backend.restore(c, state); restoreErr != nil {
+				return c.newResult(ActivationCodeStateFailed, append(failures, restoreErr)...)
+			}
 		}
 	}
 }

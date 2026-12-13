@@ -163,7 +163,7 @@ nothing per instance and render normally in godoc. Two limits:
   on the empty result is vacuously `true`. So `ByNames("typo").AllHaveSignals()` reports *ready*.
   A helper that takes port names must resolve every name first and report the one it cannot.
 - **`component`**
-  - `State` is `map[string]any` and persists across cycles and `Run`s ([runtime.md](runtime.md)).
+  - `State` holds string keys and `any` values (plus the optional state store) and persists across cycles and `Run`s ([runtime.md](runtime.md)).
   - Constructor: `component.New(name, opts...) (*Component, error)` with functional options.
   - Ports, three styles: by name (`WithInputs`/`AddInputs`, `WithIndexedInputs("i", 1, 3)` →
     `i1..i3`), one name with port options (`WithInput(name, opts...)`/`AddInput`), or by attaching
