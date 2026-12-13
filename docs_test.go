@@ -308,7 +308,7 @@ var docsExternalNames = map[string]bool{
 	// the exporters and their export.Exporter interface live in fmesh-hub's export module (701)
 	"Export": true, "ExportCycle": true,
 	// the profiler and autowire plugins live in fmesh-hub; the wiki shows their entry points (502)
-	"Report": true, "Broadcast": true, "BroadcastAs": true, "Prefixed": true,
+	"Report": true, "WithBroadcast": true, "WithBroadcastAs": true, "WithPrefixed": true, "WithRule": true,
 	// placeholder interface in a teaching snippet (sink.Publish, 602)
 	"Publish": true,
 }
