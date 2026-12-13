@@ -17,7 +17,7 @@ Source: `hooks.go`, `component/hooks.go`, `component/activation.go`, `port/hooks
   (a plugin flushing in `AfterRun`, autowire in `OnComponentAdded`).
 
 The choice is made at the call site rather than stored on the group: a flag field would grow every
-port's five groups and every component's three.
+port's seven groups and every component's three.
 
 Each `After` hook runs even when its `Before` hook failed: `AfterRun`, `AfterCycle` and
 `AfterActivation` are `finally` blocks.

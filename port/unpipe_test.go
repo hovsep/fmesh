@@ -93,6 +93,24 @@ func TestPort_Unpipe(t *testing.T) {
 		assert.True(t, out.Pipes().IsEmpty())
 		assert.True(t, in.Pipes().IsEmpty())
 	})
+
+	t.Run("a hook that unpipes again does not break the call", func(t *testing.T) {
+		out, x, y := mustOutputPort(t, "out"), mustInputPort(t, "x"), mustInputPort(t, "y")
+		require.NoError(t, out.PipeTo(x, y))
+		var again error
+		require.NoError(t, x.SetupHooks(func(h *Hooks) {
+			h.OnInboundUnpipe(func(context.Context, *InboundPipeContext) error {
+				again = out.Unpipe(y)
+				return nil
+			})
+		}))
+
+		require.NoError(t, out.Unpipe(x, y))
+		require.ErrorIs(t, again, ErrNotPiped, "y is already gone when the hook runs")
+		assert.True(t, out.Pipes().IsEmpty())
+		assert.True(t, x.Pipes().IsEmpty())
+		assert.True(t, y.Pipes().IsEmpty())
+	})
 }
 
 func TestMultiUnpipe(t *testing.T) {
