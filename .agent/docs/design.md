@@ -92,7 +92,10 @@ nothing per instance and render normally in godoc. Two limits:
 - It cannot name its receiver's type as a result. So the `Filter` duplication across the
   collection types needs a self type parameter, not generic methods — it stays hand-written.
 
-**Minimise `reflect`.** Use it only when no alternative exists. There is currently no use at all.
+**Minimise `reflect`.** Use it only when no alternative exists. The one accepted use is
+`reflect.DeepEqual` in `component/statestore.go`: with a state store, a key whose encoded bytes
+differ (gob writes maps in iteration order) is decoded and compared, so an unchanged map is not
+saved again. Nothing else uses `reflect`.
 
 ## Package notes
 
