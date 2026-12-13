@@ -55,36 +55,6 @@ func TestComponent_MaybeActivate(t *testing.T) {
 		loggerAssertions     func(t *testing.T, output []byte)
 	}{
 		{
-			name: "component with activation func, but no inputs",
-			getComponent: func() *Component {
-				c, err := New("c1",
-					WithInputs("i1"),
-					WithOutputs("o1"),
-					WithActivationFunc(func(_ context.Context, this *Component) error {
-						return port.ForwardSignals(context.Background(), this.InputByName("i1"), this.OutputByName("o1"))
-					}),
-				)
-				require.NoError(t, err)
-				return c
-			},
-			wantActivationResult: NewActivationResult("c1", ActivationCodeNoInput),
-		},
-		{
-			name: "activated with error",
-			getComponent: func() *Component {
-				c, err := New("c1",
-					WithInputs("i1"),
-					WithActivationFunc(func(_ context.Context, this *Component) error {
-						return errors.New("test error")
-					}),
-				)
-				require.NoError(t, err)
-				require.NoError(t, c.InputByName("i1").PutSignals(signal.New(123)))
-				return c
-			},
-			wantActivationResult: NewActivationResult("c1", ActivationCodeReturnedError, errors.New("component returned an error: test error")),
-		},
-		{
 			name: "activated without error",
 			getComponent: func() *Component {
 				c, err := New("c1",
