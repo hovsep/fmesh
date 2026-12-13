@@ -34,8 +34,8 @@ func counted(c *Collection) walked {
 	return walked{any: c.AnyHasSignals(), all: c.AllHaveSignals(), count: c.SignalsCount()}
 }
 
-// adoptedInputs builds an owning collection the way a component does.
-func adoptedInputs(t *testing.T, names ...string) *Collection {
+// owningInputs builds an owning collection the way a component does.
+func owningInputs(t *testing.T, names ...string) *Collection {
 	t.Helper()
 	c := NewOwningCollection("c")
 	for _, name := range names {
@@ -128,7 +128,7 @@ func TestCollection_CountersFollowEveryMutation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := adoptedInputs(t, "a", "b", "c")
+			c := owningInputs(t, "a", "b", "c")
 			tt.mutate(t, c)
 			require.True(t, c.counting)
 			assert.Equal(t, tt.want, walk(c), "fixture")
@@ -138,7 +138,7 @@ func TestCollection_CountersFollowEveryMutation(t *testing.T) {
 }
 
 func TestCollection_CounterOwnership(t *testing.T) {
-	t.Run("ports holding signals are counted from adoption", func(t *testing.T) {
+	t.Run("ports holding signals are counted from attachment", func(t *testing.T) {
 		c := NewOwningCollection("c")
 		p, err := NewInput("a")
 		require.NoError(t, err)
@@ -150,15 +150,15 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	})
 
 	t.Run("adding a held port again is refused and counts once", func(t *testing.T) {
-		c := adoptedInputs(t, "a")
+		c := owningInputs(t, "a")
 		require.NoError(t, c.ByName("a").PutPayloads(1))
 		require.Error(t, c.Add(c.ByName("a")))
 
 		assert.Equal(t, 1, c.SignalsCount())
 	})
 
-	t.Run("a port added after adoption is counted", func(t *testing.T) {
-		c := adoptedInputs(t, "a")
+	t.Run("a port added after attachment is counted", func(t *testing.T) {
+		c := owningInputs(t, "a")
 		p, err := NewInput("b")
 		require.NoError(t, err)
 		require.NoError(t, p.PutPayloads(1))
@@ -170,7 +170,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	})
 
 	t.Run("a failed Add counts nothing", func(t *testing.T) {
-		c := adoptedInputs(t, "a")
+		c := owningInputs(t, "a")
 		dup, err := NewInput("a")
 		require.NoError(t, err)
 		require.NoError(t, dup.PutPayloads(1))
@@ -182,7 +182,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	})
 
 	t.Run("Remove uncounts and frees the port", func(t *testing.T) {
-		c := adoptedInputs(t, "a", "b")
+		c := owningInputs(t, "a", "b")
 		removed := c.ByName("a")
 		require.NoError(t, removed.PutPayloads(1, 2))
 		require.NoError(t, c.ByName("b").PutPayloads(3))
@@ -195,7 +195,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	})
 
 	t.Run("views compute by walking and leave the owner alone", func(t *testing.T) {
-		c := adoptedInputs(t, "a", "b", "c")
+		c := owningInputs(t, "a", "b", "c")
 		require.NoError(t, c.ByName("a").PutPayloads(1))
 
 		byNames := c.ByNames("a", "b")
@@ -213,7 +213,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	})
 
 	t.Run("a port held by one component is refused by another", func(t *testing.T) {
-		first := adoptedInputs(t, "a", "b")
+		first := owningInputs(t, "a", "b")
 		shared := first.ByName("a")
 		require.NoError(t, shared.PutPayloads(1))
 
@@ -247,7 +247,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 		assert.Equal(t, "c", out.ComponentName())
 		assert.Equal(t, walked{any: true, all: true, count: 1}, counted(outputs))
 
-		mixed := adoptedInputs(t, "a")
+		mixed := owningInputs(t, "a")
 		stray, err := NewOutput("stray")
 		require.NoError(t, err)
 		require.NoError(t, mixed.Add(stray))
@@ -263,7 +263,7 @@ func TestCollection_CountersUnderConcurrentWrites(t *testing.T) {
 	for i := range names {
 		names[i] = fmt.Sprintf("p%d", i)
 	}
-	c := adoptedInputs(t, names...)
+	c := owningInputs(t, names...)
 
 	// One goroutine per port, as activations write to the ports of one collection.
 	var wg sync.WaitGroup
@@ -297,7 +297,7 @@ var errRejected = errors.New("rejected")
 
 func newCounterFuzzState(t *testing.T) *counterFuzzState {
 	t.Helper()
-	c := adoptedInputs(t, "a", "b", "c", "d")
+	c := owningInputs(t, "a", "b", "c", "d")
 	c.ByName("d").SetupHooks(func(h *Hooks) {
 		h.OnSignalsAdded(func(_ context.Context, sc *SignalsAddedContext) error {
 			if v, ok := sc.SignalsAdded[0].Payload().(int); ok && v%5 == 0 {

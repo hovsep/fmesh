@@ -255,7 +255,7 @@ func newOwning(owner string) *Keyed[*child] {
 			if c.owner == nil {
 				return "", false
 			}
-			return c.owner.OwnerName(), true
+			return OwnerName(c.owner), true
 		},
 		Attach:   func(c *child) { c.owner = k },
 		Detach:   func(c *child) { c.owner = nil },
@@ -271,8 +271,8 @@ func TestKeyed_Ownership(t *testing.T) {
 		require.NoError(t, k.Add(a, b))
 		assert.Same(t, k, a.owner)
 		assert.Same(t, k, b.owner)
-		assert.True(t, k.Owning())
-		assert.Equal(t, "p", k.OwnerName())
+		assert.True(t, Owning(k))
+		assert.Equal(t, "p", OwnerName(k))
 
 		k.Remove("a", "missing")
 		assert.Nil(t, a.owner)
@@ -302,7 +302,7 @@ func TestKeyed_Ownership(t *testing.T) {
 		require.NoError(t, view.Add(a))
 		view.Remove("a")
 		assert.Same(t, k, a.owner)
-		assert.False(t, view.Owning())
-		assert.Empty(t, view.OwnerName())
+		assert.False(t, Owning(view))
+		assert.Empty(t, OwnerName(view))
 	})
 }

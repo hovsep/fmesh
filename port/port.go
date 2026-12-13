@@ -371,7 +371,7 @@ func (p *Port) ComponentName() string {
 	if p.owner == nil {
 		return ""
 	}
-	return p.owner.OwnerName()
+	return p.owner.ownerName()
 }
 
 // SetupHooks configures port hooks using a closure.

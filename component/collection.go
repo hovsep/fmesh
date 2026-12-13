@@ -38,7 +38,7 @@ func NewOwningCollection(owner string) *Collection {
 			if comp.owner == nil {
 				return "", false
 			}
-			return comp.owner.OwnerName(), true
+			return comp.owner.ownerName(), true
 		},
 		Attach:   func(comp *Component) { comp.owner = c },
 		Detach:   func(comp *Component) { comp.owner = nil },
@@ -67,4 +67,10 @@ func (c *Collection) Filter(predicate Predicate) *Collection {
 	filtered := NewCollection()
 	_ = filtered.Add(matched...) // components come from existing collection — names are unique by construction
 	return filtered
+}
+
+// ownerName returns the name of the mesh that owns the collection, or "" for a
+// view.
+func (c *Collection) ownerName() string {
+	return collection.OwnerName(c.keyedComponents)
 }

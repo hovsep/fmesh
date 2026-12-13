@@ -103,7 +103,7 @@ func (c *Component) MeshName() string {
 	if c.owner == nil {
 		return ""
 	}
-	return c.owner.OwnerName()
+	return c.owner.ownerName()
 }
 
 // Validate checks that the component can be added to a mesh: it has an activation function.
