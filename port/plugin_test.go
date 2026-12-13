@@ -44,16 +44,18 @@ func (r recorder) Init(p *Port) error {
 
 func TestPort_Plugin(t *testing.T) {
 	t.Run("plugin hooks guard the port", func(t *testing.T) {
-		for _, newPort := range []func(string, ...Option) (*Port, error){NewInput, NewOutput} {
-			p, err := newPort("count", WithPlugins(intsOnly{name: "ints"}))
-			require.NoError(t, err)
-			assert.True(t, p.HasPlugin("ints"))
-			assert.False(t, p.HasPlugin("nope"))
-			assert.True(t, p.Meta().ValueIs("plugin/ints", true))
+		for name, newPort := range map[string]func(string, ...Option) (*Port, error){"input": NewInput, "output": NewOutput} {
+			t.Run(name, func(t *testing.T) {
+				p, err := newPort("count", WithPlugins(intsOnly{name: "ints"}))
+				require.NoError(t, err)
+				assert.True(t, p.HasPlugin("ints"))
+				assert.False(t, p.HasPlugin("nope"))
+				assert.True(t, p.Meta().ValueIs("plugin/ints", true))
 
-			require.NoError(t, p.PutPayloads(1, 2))
-			require.Error(t, p.PutPayloads(3, "x"))
-			assert.Equal(t, 2, p.Signals().Len(), "a rejected batch rolls back")
+				require.NoError(t, p.PutPayloads(1, 2))
+				require.Error(t, p.PutPayloads(3, "x"))
+				assert.Equal(t, 2, p.Signals().Len(), "a rejected batch rolls back")
+			})
 		}
 	})
 

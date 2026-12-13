@@ -2,16 +2,8 @@ package port
 
 import "fmt"
 
-// Plugin defines the port plugin interface: the per-port counterpart of
-// component.Plugin and fmesh.Plugin.
-//
-// Init runs inside NewInput or NewOutput, after all other options, so the port
-// is complete but belongs to no component yet: ComponentName is empty in Init.
-// Read it in a hook instead, which runs once the port is attached.
-//
-// One plugin value may initialize many ports, for example through
-// component.WithIndexedInputs. Keep per-port state out of the plugin, or key it
-// by port.
+// Plugin defines the port plugin interface. Init runs inside NewInput or
+// NewOutput after all other options, before the port belongs to a component.
 type Plugin interface {
 	Name() string
 	Init(*Port) error
