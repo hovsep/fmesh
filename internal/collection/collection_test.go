@@ -271,7 +271,7 @@ func TestKeyed_Ownership(t *testing.T) {
 		require.NoError(t, k.Add(a, b))
 		assert.Same(t, k, a.owner)
 		assert.Same(t, k, b.owner)
-		assert.True(t, Owning(k))
+		assert.True(t, IsOwning(k))
 		assert.Equal(t, "p", OwnerName(k))
 
 		k.Remove("a", "missing")
@@ -302,7 +302,7 @@ func TestKeyed_Ownership(t *testing.T) {
 		require.NoError(t, view.Add(a))
 		view.Remove("a")
 		assert.Same(t, k, a.owner)
-		assert.False(t, Owning(view))
+		assert.False(t, IsOwning(view))
 		assert.Empty(t, OwnerName(view))
 	})
 }
