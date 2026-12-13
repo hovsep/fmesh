@@ -1,5 +1,5 @@
-// Package plugin provides the registry shared by the mesh- and component-level
-// plugin systems: the by-name container, the duplicate check and the init order.
+// Package plugin provides the registry shared by the mesh-, component- and
+// port-level plugin systems: the by-name container, the duplicate check and the init order.
 package plugin
 
 import (

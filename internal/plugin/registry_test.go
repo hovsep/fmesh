@@ -79,3 +79,16 @@ func TestRegistry(t *testing.T) {
 		assert.Equal(t, []string{"alpha", "mike"}, tgt.seen, "zulu never ran")
 	})
 }
+
+// Every port holds a registry and most have no plugins: the zero value must work
+// and allocate nothing until a plugin is added.
+func TestRegistry_ZeroValue(t *testing.T) {
+	var r Registry[*target]
+	assert.False(t, r.Has("a"))
+	require.NoError(t, r.InitAll(&target{}))
+	require.NoError(t, r.Add())
+	assert.Nil(t, r.plugins, "Add with nothing to add allocates no map")
+
+	require.NoError(t, r.Add(recorder{name: "a"}))
+	assert.True(t, r.Has("a"))
+}
