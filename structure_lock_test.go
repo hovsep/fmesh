@@ -100,6 +100,11 @@ var structureChanges = []struct {
 		return f.outside.OutputByName("out").PipeTo(mustPort(port.NewInput("free")), f.b.InputByName("in"))
 	}},
 	{"LoopbackPipe", func(f *lockFixture) error { return f.a.LoopbackPipe("out", "in") }},
+	{"FMesh.SetupHooks", func(f *lockFixture) error { return f.fm.SetupHooks(func(*fmesh.Hooks) {}) }},
+	{"Component.SetupHooks", func(f *lockFixture) error { return f.a.SetupHooks(func(*component.Hooks) {}) }},
+	{"Port.SetupHooks", func(f *lockFixture) error {
+		return f.a.InputByName("in").SetupHooks(func(*port.Hooks) {})
+	}},
 }
 
 func mustPort(p *port.Port, err error) *port.Port {
@@ -119,7 +124,7 @@ func TestStructureLock_RefusesEveryChangeWhileRunning(t *testing.T) {
 		return func(t *testing.T, f *lockFixture, change func() error) error {
 			t.Helper()
 			var got error
-			f.fm.SetupHooks(func(h *fmesh.Hooks) { register(h, func() error { got = change(); return nil }) })
+			require.NoError(t, f.fm.SetupHooks(func(h *fmesh.Hooks) { register(h, func() error { got = change(); return nil }) }))
 			_, err := f.fm.Run(context.Background())
 			require.NoError(t, err)
 			return got
@@ -225,13 +230,36 @@ func TestStructureLock_IsPerMesh(t *testing.T) {
 func TestStructureLock_ErrorNamesWhatWasRefused(t *testing.T) {
 	var got error
 	f := newLockFixture(t, nil)
-	f.fm.SetupHooks(func(h *fmesh.Hooks) {
+	require.NoError(t, f.fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error {
 			got = f.a.OutputByName("out").PipeTo(f.b.InputByName("in"))
 			return nil
 		})
-	})
+	}))
 	_, err := f.fm.Run(context.Background())
 	require.NoError(t, err)
 	require.EqualError(t, got, "mesh structure is locked while the mesh runs: cannot pipe a.out -> b.in")
+}
+
+func TestWithHooks_RegistersAtConstruction(t *testing.T) {
+	var fired []string
+	fm := mustMesh(t, "m", fmesh.WithHooks(func(h *fmesh.Hooks) {
+		h.BeforeRun(func(context.Context, *fmesh.FMesh) error { fired = append(fired, "mesh"); return nil })
+	}))
+	in, err := port.NewInput("in", port.WithHooks(func(h *port.Hooks) {
+		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error {
+			fired = append(fired, "port")
+			return nil
+		})
+	}))
+	require.NoError(t, err)
+	c, err := component.New("c", component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
+	require.NoError(t, err)
+	require.NoError(t, c.AttachInputPorts(in))
+	require.NoError(t, fm.AddComponents(c))
+	require.NoError(t, in.PutPayloads(1))
+
+	_, err = fm.Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"port", "mesh"}, fired)
 }

@@ -90,19 +90,17 @@ func (p *activationCounter) Name() string { return "activationCounter" }
 func (p *activationCounter) Init(fm *FMesh) error {
 	fm.Meta().Set("plugin/counter/version", "v1")
 
-	fm.SetupHooks(func(hooks *Hooks) {
+	return fm.SetupHooks(func(hooks *Hooks) {
 		hooks.OnComponentAdded(func(_ context.Context, ctx *ComponentAddedContext) error {
 			p.instrumented++
-			ctx.Component.SetupHooks(func(ch *component.Hooks) {
+			return ctx.Component.SetupHooks(func(ch *component.Hooks) {
 				ch.AfterActivation(func(context.Context, *component.ActivationContext) error {
 					p.activations++
 					return nil
 				})
 			})
-			return nil
 		})
 	})
-	return nil
 }
 
 type brokenPlugin struct{}

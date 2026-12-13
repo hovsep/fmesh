@@ -21,7 +21,7 @@ type delivery struct {
 // recordDeliveries registers a hook on src collecting every delivery it makes.
 func recordDeliveries(src *Port) *[]delivery {
 	recorded := new([]delivery)
-	src.SetupHooks(func(hooks *Hooks) {
+	if err := src.SetupHooks(func(hooks *Hooks) {
 		hooks.OnSignalsDelivered(func(_ context.Context, d *SignalsDeliveredContext) error {
 			*recorded = append(*recorded, delivery{
 				source:      d.SourcePort.Name(),
@@ -30,7 +30,9 @@ func recordDeliveries(src *Port) *[]delivery {
 			})
 			return nil
 		})
-	})
+	}); err != nil {
+		panic(err)
+	}
 	return recorded
 }
 
@@ -91,11 +93,11 @@ func TestPort_OnSignalsDelivered(t *testing.T) {
 		// to have stuck.
 		src := mustOutput("out")
 		refusing, accepting := mustInput("refusing"), mustInput("accepting")
-		refusing.SetupHooks(func(hooks *Hooks) {
+		require.NoError(t, refusing.SetupHooks(func(hooks *Hooks) {
 			hooks.OnSignalsAdded(func(context.Context, *SignalsAddedContext) error {
 				return errors.New("refused")
 			})
-		})
+		}))
 		require.NoError(t, src.PipeTo(refusing, accepting))
 		require.NoError(t, src.PutPayloads(1))
 
@@ -117,11 +119,11 @@ func TestPort_OnSignalsDelivered(t *testing.T) {
 		require.NoError(t, src.PipeTo(dst))
 		require.NoError(t, src.PutPayloads(1))
 
-		src.SetupHooks(func(hooks *Hooks) {
+		require.NoError(t, src.SetupHooks(func(hooks *Hooks) {
 			hooks.OnSignalsDelivered(func(context.Context, *SignalsDeliveredContext) error {
 				return errors.New("observer failed")
 			})
-		})
+		}))
 
 		err := src.Flush(context.Background())
 
@@ -138,12 +140,12 @@ func TestPort_OnSignalsDelivered(t *testing.T) {
 		require.NoError(t, src.PutPayloads(1, 2))
 
 		var lenAtHookTime int
-		src.SetupHooks(func(hooks *Hooks) {
+		require.NoError(t, src.SetupHooks(func(hooks *Hooks) {
 			hooks.OnSignalsDelivered(func(_ context.Context, d *SignalsDeliveredContext) error {
 				lenAtHookTime = d.SourcePort.Signals().Len()
 				return nil
 			})
-		})
+		}))
 		require.NoError(t, src.Flush(context.Background()))
 
 		assert.Equal(t, 2, lenAtHookTime)

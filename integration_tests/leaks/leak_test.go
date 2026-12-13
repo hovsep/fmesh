@@ -197,23 +197,26 @@ func (p *hookPlugin) Init(fm *fmesh.FMesh) error {
 		p.events[kind]++
 		p.mu.Unlock()
 	}
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	return fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.BeforeRun(func(context.Context, *fmesh.FMesh) error { count("BeforeRun"); return nil })
 		h.AfterRun(func(context.Context, *fmesh.FMesh) error { count("AfterRun"); return nil })
 		h.BeforeCycle(func(context.Context, *fmesh.CycleContext) error { count("BeforeCycle"); return nil })
 		h.AfterCycle(func(context.Context, *fmesh.CycleContext) error { count("AfterCycle"); return nil })
 		h.OnComponentAdded(func(_ context.Context, added *fmesh.ComponentAddedContext) error {
-			added.Component.SetupHooks(func(ch *component.Hooks) {
+			if err := added.Component.SetupHooks(func(ch *component.Hooks) {
 				ch.BeforeActivation(func(context.Context, *component.Component) error { count("BeforeActivation"); return nil })
 				ch.AfterActivation(func(context.Context, *component.ActivationContext) error { count("AfterActivation"); return nil })
-			})
+			}); err != nil {
+				return err
+			}
 			for out := range added.Component.Outputs().All() {
-				out.SetupHooks(func(ph *port.Hooks) {
+				if err := out.SetupHooks(func(ph *port.Hooks) {
 					ph.OnSignalsDelivered(func(context.Context, *port.SignalsDeliveredContext) error { count("OnSignalsDelivered"); return nil })
-				})
+				}); err != nil {
+					return err
+				}
 			}
 			return nil
 		})
 	})
-	return nil
 }

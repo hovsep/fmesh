@@ -117,9 +117,9 @@ func TestCollection_CountersFollowEveryMutation(t *testing.T) {
 			name: "put rolled back by a failing OnSignalsAdded hook",
 			mutate: func(t *testing.T, c *Collection) {
 				require.NoError(t, c.ByName("a").PutPayloads(1))
-				c.ByName("b").SetupHooks(func(h *Hooks) {
+				require.NoError(t, c.ByName("b").SetupHooks(func(h *Hooks) {
 					h.OnSignalsAdded(func(context.Context, *SignalsAddedContext) error { return failing })
-				})
+				}))
 				require.ErrorIs(t, c.ByName("b").PutPayloads(2, 3), failing)
 			},
 			want: walked{any: true, count: 1},
@@ -298,14 +298,14 @@ var errRejected = errors.New("rejected")
 func newCounterFuzzState(t *testing.T) *counterFuzzState {
 	t.Helper()
 	c := owningInputs(t, "a", "b", "c", "d")
-	c.ByName("d").SetupHooks(func(h *Hooks) {
+	require.NoError(t, c.ByName("d").SetupHooks(func(h *Hooks) {
 		h.OnSignalsAdded(func(_ context.Context, sc *SignalsAddedContext) error {
 			if v, ok := sc.SignalsAdded[0].Payload().(int); ok && v%5 == 0 {
 				return errRejected
 			}
 			return nil
 		})
-	})
+	}))
 	out, err := NewOutput("out")
 	require.NoError(t, err)
 	require.NoError(t, out.PipeTo(c.ByName("a"), c.ByName("d")))

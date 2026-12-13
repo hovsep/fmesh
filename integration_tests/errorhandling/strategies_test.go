@@ -126,9 +126,9 @@ func TestStrategies_IgnoreAllClearsInputsOfAFailedBeforeActivation(t *testing.T)
 	sink := testutil.MustComponent("sink",
 		component.WithInputs("in"),
 		component.WithActivationFunc(func(context.Context, *component.Component) error { return nil }))
-	sink.SetupHooks(func(h *component.Hooks) {
+	require.NoError(t, sink.SetupHooks(func(h *component.Hooks) {
 		h.BeforeActivation(func(context.Context, *component.Component) error { return errors.New("rejected") })
-	})
+	}))
 	fm := testutil.MustFMesh("hook-failed", fmesh.WithErrorHandlingStrategy(fmesh.IgnoreAll))
 	require.NoError(t, fm.AddComponents(sink))
 	require.NoError(t, sink.InputByName("in").PutSignals(signal.New(1)))

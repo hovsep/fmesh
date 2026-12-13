@@ -70,7 +70,7 @@ engine's own memory minimal. Keeping the first N cycles:
 
 ```go
 var startup []*cycle.Cycle
-fm.SetupHooks(func(h *fmesh.Hooks) {
+err := fm.SetupHooks(func(h *fmesh.Hooks) {
     h.AfterCycle(func(ctx context.Context, cc *fmesh.CycleContext) error {
         if cc.Cycle.Number() <= N {
             startup = append(startup, cc.Cycle)

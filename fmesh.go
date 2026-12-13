@@ -141,8 +141,21 @@ func (fm *FMesh) AddComponents(components ...*component.Component) error {
 	return errors.Join(hookErrs...)
 }
 
-// SetupHooks configures hooks for the mesh using a closure.
-func (fm *FMesh) SetupHooks(configure func(*Hooks)) *FMesh {
+// SetupHooks registers hooks for the mesh using a closure. While the mesh runs
+// it fails with ErrStructureLocked and registers nothing: hooks fire on the run
+// goroutine and activations, so registering one then would race.
+func (fm *FMesh) SetupHooks(configure func(*Hooks)) error {
+	if fm.running.Load() {
+		return fmt.Errorf("%w: cannot set up hooks of mesh %q", ErrStructureLocked, fm.name)
+	}
 	configure(fm.hooks)
-	return fm
+	return nil
+}
+
+// WithHooks is a constructor option that registers hooks for the mesh.
+func WithHooks(configure func(*Hooks)) Option {
+	return func(fm *FMesh) error {
+		configure(fm.hooks)
+		return nil
+	}
 }

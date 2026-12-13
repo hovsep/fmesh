@@ -26,12 +26,14 @@ func ExampleFMesh_SetupHooks() {
 		panic(err)
 	}
 
-	double.InputByName("in").SetupHooks(func(h *port.Hooks) {
+	if err = double.InputByName("in").SetupHooks(func(h *port.Hooks) {
 		h.OnSignalsAdded(func(_ context.Context, added *port.SignalsAddedContext) error {
 			fmt.Printf("port %q received %d signal(s)\n", added.Port.Name(), len(added.SignalsAdded))
 			return nil
 		})
-	})
+	}); err != nil {
+		panic(err)
+	}
 
 	fm, err := fmesh.New("observed")
 	if err != nil {
@@ -41,12 +43,14 @@ func ExampleFMesh_SetupHooks() {
 		panic(err)
 	}
 
-	fm.SetupHooks(func(h *fmesh.Hooks) {
+	if err = fm.SetupHooks(func(h *fmesh.Hooks) {
 		h.AfterCycle(func(_ context.Context, cc *fmesh.CycleContext) error {
 			fmt.Printf("cycle #%d: %d activation(s)\n", cc.Cycle.Number(), cc.Cycle.ActivationResults().Len())
 			return nil
 		})
-	})
+	}); err != nil {
+		panic(err)
+	}
 
 	_ = double.InputByName("in").PutPayloads(21)
 
