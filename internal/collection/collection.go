@@ -168,14 +168,14 @@ func NewOwningKeyed[T Named](kind string, own Ownership[T]) *Keyed[T] {
 	return k
 }
 
-// Owning reports whether the collection owns its items. It is a function, not a
+// IsOwning reports whether the collection owns its items. It is a function, not a
 // method, so it does not promote onto the public collections that embed Keyed.
-func Owning[T Named](k *Keyed[T]) bool {
+func IsOwning[T Named](k *Keyed[T]) bool {
 	return k.own != nil
 }
 
 // OwnerName returns the name of the collection's owner, or "" for a
-// collection that owns nothing. A function for the same reason as Owning.
+// collection that owns nothing. A function for the same reason as IsOwning.
 func OwnerName[T Named](k *Keyed[T]) string {
 	if k.own == nil {
 		return ""
