@@ -38,12 +38,18 @@ func (c *Component) State() State {
 	return c.state
 }
 
-// ResetState resets the component state. A state store stays set: the next
-// commit deletes the stored keys.
+// ResetState resets the component state. A state store stays set and the
+// reset reaches it: the stored keys are deleted at the next commit, or at the
+// next load when the component has not loaded its scope yet (so a reset
+// before the first activation of a new process is not undone by the load).
+// The reset applies to the scope the component saves to next: after a move
+// to another mesh that is the new scope, and the old one keeps its keys, as
+// it does after any move.
 func (c *Component) ResetState() {
 	backend := c.state.backend
 	c.state = newState()
 	c.state.backend = backend
+	backend.reset()
 }
 
 // Has checks if the given key exists in the state.

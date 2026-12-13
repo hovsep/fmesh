@@ -110,7 +110,12 @@ type stateSync struct {
 	loaded      bool
 	loadedScope string            // the scope committed holds
 	committed   map[string][]byte // what the store holds for loadedScope
+	// resetPending is set by ResetState until the reset reaches the store:
+	// a load then replaces the stored keys instead of loading them.
+	resetPending bool
 }
+
+func (s *stateSync) reset() { s.resetPending = true }
 
 func (s *stateSync) scope(c *Component) string {
 	return s.prefix + c.MeshName() + "/" + c.name
@@ -138,6 +143,8 @@ type stateBackend interface {
 	restore(c *Component, snapshot map[string][]byte) error
 	// scope is the key State is stored under, empty when volatile.
 	scope(c *Component) string
+	// reset tells the backend that ResetState wiped State.
+	reset()
 }
 
 // volatileBackend is the default backend: the no-op store.
@@ -150,6 +157,7 @@ func (volatileBackend) snapshot(*Component) (map[string][]byte, error) {
 }
 func (volatileBackend) restore(*Component, map[string][]byte) error { return nil }
 func (volatileBackend) scope(*Component) string                     { return "" }
+func (volatileBackend) reset()                                      {}
 
 func stateErr(scope, action string, err error) error {
 	return fmt.Errorf("%w: %s %s: %w", ErrStateStore, action, scope, err)
@@ -169,6 +177,9 @@ func (s *stateSync) loadState(ctx context.Context, c *Component) error {
 	stored, err := s.store.Load(ctx, scope)
 	if err != nil {
 		return stateErr(scope, "load", err)
+	}
+	if s.resetPending {
+		return s.replaceStored(ctx, c, scope, stored)
 	}
 	// Decode everything first, so a bad key leaves State untouched.
 	decoded := make(map[string]any, len(stored))
@@ -207,6 +218,33 @@ func (s *stateSync) loadState(ctx context.Context, c *Component) error {
 	return nil
 }
 
+// replaceStored makes the store hold exactly State, after ResetState: the
+// stored keys State does not have are deleted, and every key State has is
+// saved.
+func (s *stateSync) replaceStored(ctx context.Context, c *Component, scope string, stored map[string][]byte) error {
+	put, err := s.encodeState(c)
+	if err != nil {
+		return err
+	}
+	var del []string
+	for k := range stored {
+		if _, ok := put[k]; !ok {
+			del = append(del, k)
+		}
+	}
+	slices.Sort(del)
+	if len(put) > 0 || len(del) > 0 {
+		if err := s.store.Save(ctx, scope, put, del); err != nil {
+			return stateErr(scope, "save", err)
+		}
+	}
+	s.committed = put
+	s.loadedScope = scope
+	s.loaded = true
+	s.resetPending = false
+	return nil
+}
+
 // commitState saves what changed since the last commit. On a failed save
 // State is rolled back, so memory never runs ahead of the store.
 func (s *stateSync) commitState(ctx context.Context, c *Component) error {
@@ -227,6 +265,7 @@ func (s *stateSync) commitState(ctx context.Context, c *Component) error {
 		}
 	}
 	if len(put) == 0 && len(del) == 0 {
+		s.resetPending = false
 		return nil
 	}
 	slices.Sort(del)
@@ -238,6 +277,7 @@ func (s *stateSync) commitState(ctx context.Context, c *Component) error {
 	for _, k := range del {
 		delete(s.committed, k)
 	}
+	s.resetPending = false
 	return nil
 }
 
@@ -271,6 +311,7 @@ func (s *stateSync) encodeState(c *Component) (map[string][]byte, error) {
 
 // rollbackState restores State to the committed values.
 func (s *stateSync) rollbackState(c *Component) error {
+	s.resetPending = false // a ResetState since the last commit is undone too
 	return s.restoreState(c, s.committed)
 }
 
