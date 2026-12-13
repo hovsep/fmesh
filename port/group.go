@@ -1,6 +1,8 @@
 package port
 
 import (
+	"slices"
+
 	"github.com/hovsep/fmesh/internal/collection"
 	"github.com/hovsep/fmesh/meta"
 )
@@ -49,6 +51,19 @@ func (g *Group) Meta() *meta.Meta { return g.meta }
 // add appends ports to the group in place. Internal use only; always succeeds.
 func (g *Group) add(ports ...*Port) {
 	collection.AppendItems(&g.portSlice, ports...)
+}
+
+// removeLast drops the last occurrence of p, by identity, and does nothing when
+// p is absent. Internal use only: it undoes the add of a pipe whose hook failed,
+// even if that hook changed the group in between.
+func (g *Group) removeLast(p *Port) {
+	ports := g.raw()
+	for i, q := range slices.Backward(ports) {
+		if q == p {
+			g.setPorts(slices.Delete(slices.Clone(ports), i, i+1))
+			return
+		}
+	}
 }
 
 func (g *Group) setPorts(ports []*Port) *Group {
