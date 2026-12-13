@@ -366,8 +366,8 @@ func (p *Port) triggerPipeHooks(destPort *Port) error {
 // fmesh.ErrStructureLocked.
 //
 // OnOutboundUnpipe on this port and OnInboundUnpipe on the destination run
-// after each removal, as observers: their errors are joined and returned, and
-// the pipes stay removed.
+// once every pipe of the call is removed, one pair per pipe, as observers:
+// their errors are joined and returned, and the pipes stay removed.
 func (p *Port) Unpipe(destPorts ...*Port) error {
 	// Checked against what is left, so naming a destination twice needs two pipes.
 	remaining := slices.Clone(p.pipes.raw())
@@ -386,10 +386,14 @@ func (p *Port) Unpipe(destPorts ...*Port) error {
 		remaining = slices.Delete(remaining, i, i+1)
 	}
 
-	var hookErrs []error
+	// Every pipe goes before any hook fires, so a hook that changes the
+	// wiring cannot pull a pipe out from under the rest of the call.
 	for _, destPort := range destPorts {
 		p.pipes.setPorts(removeFirst(p.pipes.raw(), destPort))
 		destPort.pipes.setPorts(removeFirst(destPort.pipes.raw(), p))
+	}
+	var hookErrs []error
+	for _, destPort := range destPorts {
 		if err := p.triggerUnpipeHooks(destPort); err != nil {
 			hookErrs = append(hookErrs, err)
 		}
@@ -398,9 +402,13 @@ func (p *Port) Unpipe(destPorts ...*Port) error {
 }
 
 // removeFirst returns ports without the first occurrence of target, in a new
-// slice: a traversal of the old one keeps its snapshot.
+// slice: a traversal of the old one keeps its snapshot. Ports without target
+// come back unchanged.
 func removeFirst(ports []*Port, target *Port) []*Port {
 	i := slices.Index(ports, target)
+	if i < 0 {
+		return ports
+	}
 	return slices.Delete(slices.Clone(ports), i, i+1)
 }
 
