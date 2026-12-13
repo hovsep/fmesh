@@ -11,7 +11,7 @@ import (
 // which start from the defaults: 0 means "no limit" on every limit, so a zero
 // must never stand for "not set".
 type config struct {
-	// ErrorHandlingStrategy defines how f-mesh will handle errors and panics.
+	// ErrorHandlingStrategy decides which activation failures stop the run.
 	ErrorHandlingStrategy ErrorHandlingStrategy
 
 	// CyclesLimit defines the maximum number of activation cycles.
@@ -23,10 +23,9 @@ type config struct {
 	// 0 means no limit (use WithUnlimitedTime to express this explicitly).
 	TimeLimit time.Duration
 
-	// CyclesHistoryLimit defines the maximum number of past cycles retained in
-	// RuntimeInfo.Cycles. The default equals the default CyclesLimit, so a run
-	// on the default config keeps every cycle, and a run with unlimited cycles
-	// keeps the most recent ones instead of growing memory for its whole life.
+	// CyclesHistoryLimit is the maximum number of past cycles retained in
+	// RuntimeInfo.Cycles. The default equals the default CyclesLimit, so a
+	// default run keeps every cycle and an unlimited one keeps the latest.
 	// 0 means no limit (use WithUnlimitedCyclesHistory to express this explicitly).
 	CyclesHistoryLimit int
 
@@ -99,10 +98,9 @@ func WithErrorHandlingStrategy(s ErrorHandlingStrategy) Option {
 	}
 }
 
-// WithCyclesLimit is an FMesh option that sets the maximum number of activation cycles.
-// limit must be greater than 0. Use WithUnlimitedCycles to remove the cycle limit.
-// RuntimeInfo.Cycles still keeps only the last 1000 cycles of a longer run, unless
-// WithCyclesHistoryLimit or WithUnlimitedCyclesHistory says otherwise.
+// WithCyclesLimit is an FMesh option that sets the maximum number of activation
+// cycles; limit must be greater than 0. History is limited separately, see
+// WithCyclesHistoryLimit.
 func WithCyclesLimit(limit int) Option {
 	return func(fm *FMesh) error {
 		return setPositive(limit, &fm.config.CyclesLimit,
@@ -110,9 +108,8 @@ func WithCyclesLimit(limit int) Option {
 	}
 }
 
-// WithUnlimitedCycles is an FMesh option that removes the cycle limit.
-// RuntimeInfo.Cycles still keeps only the last 1000 cycles, unless
-// WithCyclesHistoryLimit or WithUnlimitedCyclesHistory says otherwise.
+// WithUnlimitedCycles is an FMesh option that removes the cycle limit. History
+// is limited separately, see WithCyclesHistoryLimit.
 func WithUnlimitedCycles() Option {
 	return func(fm *FMesh) error { fm.config.CyclesLimit = 0; return nil }
 }

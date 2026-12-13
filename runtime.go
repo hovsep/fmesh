@@ -13,29 +13,29 @@ type RuntimeInfo struct {
 	StoppedAt time.Time
 }
 
-// newRuntimeInfo constructor. historyLimit caps how many past cycles are
-// retained in Cycles (0 means unlimited); the group itself enforces the cap.
+// newRuntimeInfo returns a runtime info whose Cycles retain at most
+// historyLimit cycles (0 means unlimited).
 func newRuntimeInfo(historyLimit int) *RuntimeInfo {
 	return &RuntimeInfo{
 		Cycles: cycle.NewGroup().SetLenLimit(historyLimit),
 	}
 }
 
-// markStarted sets when fmesh is started running.
+// markStarted records the start time once.
 func (r *RuntimeInfo) markStarted() {
 	if r.StartedAt.IsZero() {
 		r.StartedAt = time.Now()
 	}
 }
 
-// markStopped sets when the fmesh is stopped running.
+// markStopped records the stop time once.
 func (r *RuntimeInfo) markStopped() {
 	if r.StoppedAt.IsZero() {
 		r.StoppedAt = time.Now()
 	}
 }
 
-// Duration returns the duration of the fmesh execution.
+// Duration returns how long the run took, or has taken so far.
 func (r *RuntimeInfo) Duration() time.Duration {
 	if r.StartedAt.IsZero() {
 		return 0

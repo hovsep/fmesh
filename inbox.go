@@ -22,13 +22,11 @@ type Inbound struct {
 }
 
 // WithInbox is an FMesh option that lets the outside world deliver signals into
-// a running mesh. Run reads the inbox only between cycles, on its own goroutine;
-// an idle or livelocked mesh waits for the next message instead of stopping,
-// and a closed inbox means no more input. A message that cannot be delivered
-// stops the run with ErrInboxDeliveryFailed. Never send to a mesh's inbox from
-// its own activation functions or hooks without a select: the send waits for a
-// cycle boundary that waits for the sender. Limits, backpressure and shutdown:
-// wiki page 401, "Delivering signals into a running mesh".
+// a running mesh. Run reads the inbox between cycles; an idle or livelocked mesh
+// waits for the next message instead of stopping, until the inbox is closed. An
+// undeliverable message stops the run with ErrInboxDeliveryFailed. Sending from
+// the mesh's own activations or hooks without a select deadlocks. See the wiki's
+// "Delivering signals into a running mesh".
 func WithInbox(inbox <-chan Inbound) Option {
 	return func(fm *FMesh) error {
 		if inbox == nil {

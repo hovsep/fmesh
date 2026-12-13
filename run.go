@@ -12,27 +12,16 @@ import (
 	"github.com/hovsep/fmesh/cycle"
 )
 
-// Run executes the mesh, activating components until completion or cycle limit.
+// Run executes the mesh, activating components until it stops (see the wiki's
+// "Scheduling rules"). The context reaches every activation function, hook and
+// the drain; canceling it stops the mesh at the next cycle boundary with
+// ErrRunCanceled, since a running cycle is never interrupted. TimeLimit becomes
+// a deadline on it. With WithInbox an idle mesh waits for the next message
+// instead of stopping.
 //
-// The context is passed to every activation function and hook, and to the drain
-// that moves signals between cycles. Canceling it stops the mesh at the next
-// cycle boundary with ErrRunCanceled; a running cycle is never interrupted,
-// because Go cannot preempt a goroutine — an activation function that ignores
-// its context blocks the mesh for as long as it runs.
-//
-// A configured TimeLimit becomes a deadline on this context, so it reaches
-// activation functions instead of only being checked between cycles.
-//
-// With an inbox (WithInbox), Run delivers its messages between cycles and waits
-// for the next one instead of stopping when the mesh is idle; closing the inbox
-// restores the natural stop.
-//
-// One Run at a time: while a Run of the mesh is in progress, another Run of
-// the same mesh returns ErrAlreadyRunning at once and leaves the mesh alone,
-// whether it comes from another goroutine or from a hook or an activation
-// function of the running mesh. Between runs, output ports are cleared but
-// input ports are not — signals a failed or interrupted run left on inputs
-// become part of the next run's seed.
+// A Run while another Run of the same mesh is in progress returns
+// ErrAlreadyRunning at once. Between runs outputs are cleared but inputs are
+// not: signals a failed run left on inputs seed the next one.
 func (fm *FMesh) Run(ctx context.Context) (ri *RuntimeInfo, runErr error) {
 	// Not a lock: a second caller must fail at once, because waiting from a
 	// hook or an activation function of the running mesh would deadlock.
@@ -169,13 +158,9 @@ func (fm *FMesh) cleanUpPreviousRun(ctx context.Context) error {
 	return nil
 }
 
-// contextError translates a canceled context into a mesh error.
-//
-// A deadline can come from two places: the mesh time limit, which Run turns into
-// a deadline of its own, and the caller's own context. They are told apart by the
-// elapsed time — the mesh's own limit cannot fire before it has elapsed — so a
-// caller passing a shorter deadline is reported as a cancellation rather than
-// being blamed on a time limit it did not hit.
+// contextError translates a canceled context into a mesh error. A deadline is
+// blamed on the time limit only once the run lasted that long, so a shorter
+// deadline of the caller is reported as a cancellation.
 func (fm *FMesh) contextError(ctx context.Context) error {
 	err := ctx.Err()
 	if err == nil {
@@ -271,11 +256,9 @@ func (fm *FMesh) prepareCycle() ([]readyComponent, []*component.ActivationResult
 }
 
 // activate runs the ready components on at most MaxConcurrency goroutines and
-// waits for them. Each activation writes only its own slot, so no lock is needed.
-//
-// The workers are what keeps activation cheap: a goroutine started for a single
-// activation has to grow its stack on the first real call, and that copy cost
-// more than the activation itself.
+// waits for them. Each activation writes only its own slot, so no lock is
+// needed. A worker pool, because a fresh goroutine's stack growth cost more
+// than a typical activation.
 func (fm *FMesh) activate(ctx context.Context, ready []readyComponent, slots []*component.ActivationResult) {
 	run := func(rc readyComponent) {
 		ar := rc.component.MaybeActivate(ctx)
@@ -317,12 +300,9 @@ func (fm *FMesh) activate(ctx context.Context, ready []readyComponent, slots []*
 	wg.Wait()
 }
 
-// drainComponents drains the data from activated components.
-// Components are processed in name order so fan-in signal order is deterministic.
-//
-// Every input is cleared before any output is flushed, and the two passes cannot
-// be merged into one: flushing delivers signals into downstream input ports, so
-// a single pass would clear away what an earlier component had just delivered.
+// drainComponents clears the inputs of activated components, then flushes their
+// outputs, in name order so fan-in order is deterministic. Two passes, because
+// a flush delivers into downstream inputs that a single pass would then clear.
 func (fm *FMesh) drainComponents(ctx context.Context) error {
 	activationResults := fm.runtimeInfo.Cycles.Last().ActivationResults()
 	results := slices.AppendSeq(make([]*component.ActivationResult, 0, activationResults.Len()), activationResults.All())
@@ -340,7 +320,7 @@ func (fm *FMesh) drainComponents(ctx context.Context) error {
 	})
 }
 
-// clearInputs clears all the input ports of all components activated in the latest cycle.
+// clearInputs clears the inputs of activated components that do not keep them.
 func (fm *FMesh) clearInputs(ctx context.Context, results []*component.ActivationResult) error {
 	return fm.forEachActivatedComponent(results, func(c *component.Component, activationResult *component.ActivationResult) error {
 		if activationResult.KeepsInputs() {
@@ -355,11 +335,8 @@ func (fm *FMesh) clearInputs(ctx context.Context, results []*component.Activatio
 }
 
 // forEachActivatedComponent applies action to every component that activated,
-// paired with its result from results, and stops at the first error.
-// results is in component-name order, which decides fan-in order, so walking it
-// keeps the drain deterministic without visiting the components that had no input.
-// The cycle's ready list, in the same order, resolves the components without a
-// lookup per result.
+// with its result, and stops at the first error. results and the ready list are
+// both in name order, so the components resolve without a lookup per result.
 func (fm *FMesh) forEachActivatedComponent(
 	results []*component.ActivationResult,
 	action func(*component.Component, *component.ActivationResult) error,
