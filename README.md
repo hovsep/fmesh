@@ -103,8 +103,8 @@ func main() {
 ## Key Features
 
 - **Components.** Build workflows from small, independent, testable blocks.
-- **Concurrency for free.** All components ready in a cycle run at the same time. You write no
-  goroutines, channels or locks.
+- **Concurrency for free.** All components ready in a cycle run concurrently, on up to `GOMAXPROCS`
+  goroutines by default. You write no goroutines, channels or locks.
 - **Discrete time.** Execution runs in cycles, like ticks of a clock. This makes runs easy to reason about.
 - **Deterministic runs.** Same input gives the same output, as long as your activation functions
   are deterministic. (With an inbox, which messages land in which cycle depends on timing.)
@@ -215,13 +215,13 @@ More: [401. Scheduling rules](https://github.com/hovsep/fmesh/wiki/401.-Scheduli
 
 ## Limitations
 
-F-Mesh is **not** a classical FBP system and **not** a streaming engine. A mesh runs to completion
-over the data it was given.
+F-Mesh is **not** a classical FBP system and **not** a streaming engine. A mesh runs until it has
+no work left: the signals it was seeded with, plus what its inbox delivers until the inbox closes.
 
-- Not suited to long-running components
-- No wall-clock events (timers, tickers)
+- Not suited to long-running activation functions: each one blocks its cycle until it returns
+- No wall-clock events (timers, tickers). The fmesh-hub `cron` plugin schedules by cycle number
 - Components run in discrete cycles, not in real time
-- No backpressure: a mesh holds its signals in memory for the whole run
+- No backpressure inside a mesh: it holds its signals in memory for the whole run
 
 For real-time streaming, use a classical FBP system or a message queue. Known trade-offs (outputs
 sent before a wait, shared payloads, lost work when one component fails) are listed in
@@ -233,6 +233,8 @@ sent before a wait, shared payloads, lost work when one component fails) are lis
 
 - **[Wiki](https://github.com/hovsep/fmesh/wiki)**: full guide. Source is in [`docs/wiki`](docs/wiki); edit it by PR.
 - **[Examples](https://github.com/hovsep/fmesh-examples)**: working programs.
+- **[fmesh-hub](https://github.com/hovsep/fmesh-hub)**: ready-made plugins (profiler, autowire, cron,
+  typecheck), exporters (JSON, YAML, DOT, Mermaid, D2, PlantUML) and state stores, each its own module.
 - **[API reference](https://pkg.go.dev/github.com/hovsep/fmesh)**
 - **[Flow-Based Programming](https://jpaulm.github.io/fbp/)** by J. Paul Morrison
 

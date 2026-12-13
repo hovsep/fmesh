@@ -52,9 +52,13 @@ is in the release title, not the tag. See the
 * [port](https://pkg.go.dev/github.com/hovsep/fmesh/port)
 * [signal](https://pkg.go.dev/github.com/hovsep/fmesh/signal)
 * [meta](https://pkg.go.dev/github.com/hovsep/fmesh/meta)
-* [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler): mesh plugin, in fmesh-hub
-* [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire): mesh plugin, in fmesh-hub
-* [export](https://github.com/hovsep/fmesh-hub/tree/main/export): JSON, YAML, DOT, Mermaid, D2 and PlantUML exporters, and the `export.Exporter` interface, in fmesh-hub
+* [statestore](https://pkg.go.dev/github.com/hovsep/fmesh/statestore): the store and codec contract behind `component.WithStateStore`
+
+In [fmesh-hub](https://github.com/hovsep/fmesh-hub), each its own module:
+
+* plugins: [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler), [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire), [cron](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/cron) (mesh), [typecheck](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/typecheck) (port); see [502. Plugins](https://github.com/hovsep/fmesh/wiki/502.-Plugins#ready-made-plugins-in-fmesh-hub)
+* [export](https://github.com/hovsep/fmesh-hub/tree/main/export): JSON, YAML, DOT, Mermaid, D2 and PlantUML exporters, and the `export.Exporter` interface
+* [stores/files](https://github.com/hovsep/fmesh-hub/tree/main/stores/files): a state store that keeps `State` in files
 
 The `cycle` package appears in the run report: see [402. Inspecting a run](https://github.com/hovsep/fmesh/wiki/402.-Inspecting-a-run).
 
@@ -76,12 +80,15 @@ The `cycle` package appears in the run report: see [402. Inspecting a run](https
 - [async_input](https://github.com/hovsep/fmesh-examples/tree/main/patterns/async_input): a mesh driven from outside, signals injected on a ticker and results drained into a channel
 - [retry](https://github.com/hovsep/fmesh-examples/tree/main/patterns/retry): `WithRetry` and `WithRetryIf`, temporary errors retried with backoff, permanent ones not
 - [state_machine](https://github.com/hovsep/fmesh-examples/tree/main/patterns/state_machine): states as components, transitions as pipes, the current state in mesh metadata
+- [actor_model](https://github.com/hovsep/fmesh-examples/tree/main/patterns/actor_model): actors from plain components: mailboxes, ask/reply and a supervisor that restarts a crashed actor
 - [autodiff](https://github.com/hovsep/fmesh-examples/tree/main/patterns/autodiff): a neural network learning XOR, values flowing forward and gradients back
 - [tree_search](https://github.com/hovsep/fmesh-examples/tree/main/patterns/tree_search): one component per tree node, a search going down one level per cycle and merging on the way up
 - [hypergraph](https://github.com/hovsep/fmesh-examples/tree/main/patterns/hypergraph): many-to-many edges, a reaction firing only when every reactant is there
 - [fpga](https://github.com/hovsep/fmesh-examples/tree/main/patterns/fpga): generic logic cells flashed at runtime from a Verilog-like file
 - [unix_pipes](https://github.com/hovsep/fmesh-examples/tree/main/patterns/unix_pipes): unix commands as components, one log analysed three ways at once
+- [dns](https://github.com/hovsep/fmesh-examples/tree/main/patterns/dns): request/response over pipes, a recursive resolver with a TTL cache walking one hop per cycle
 - [rule_engine](https://github.com/hovsep/fmesh-examples/tree/main/patterns/rule_engine): rules from a config file compiled into a mesh on every run
+- [stress_grid](https://github.com/hovsep/fmesh-examples/tree/main/patterns/stress_grid): a benchmark, not a lesson: up to a million identical cells, to find where F-Mesh stops scaling
 
 **Simulations: systems evolving over time**
 
@@ -96,5 +103,9 @@ The `cycle` package appears in the run report: see [402. Inspecting a run](https
 
 - [graphviz](https://github.com/hovsep/fmesh-examples/tree/main/graphics/graphviz): static and per-cycle graph export
 - [ray_tracer](https://github.com/hovsep/fmesh-examples/tree/main/graphics/ray_tracer): a wavefront 3D ray tracer with parallel tile bands and a reflection cycle
+
+**Web**
+
+- [validation](https://github.com/hovsep/fmesh-examples/tree/main/web/validation): a mesh compiled to WebAssembly, running in the browser
 
 The techniques they use are listed in [602. Patterns & recipes](https://github.com/hovsep/fmesh/wiki/602.-Patterns-and-recipes).
