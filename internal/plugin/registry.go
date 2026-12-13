@@ -15,18 +15,18 @@ type Plugin[T any] interface {
 	Init(T) error
 }
 
-// Registry is a by-name collection of plugins.
+// Registry is a by-name collection of plugins. The zero value is an empty
+// registry ready to use, and costs nothing until the first Add: every port
+// holds one, and most ports have no plugins.
 type Registry[T any] struct {
 	plugins map[string]Plugin[T]
 }
 
-// NewRegistry creates an empty registry.
-func NewRegistry[T any]() *Registry[T] {
-	return &Registry[T]{plugins: make(map[string]Plugin[T])}
-}
-
 // Add registers plugins, failing on the first duplicate name.
 func (r *Registry[T]) Add(plugins ...Plugin[T]) error {
+	if r.plugins == nil && len(plugins) > 0 {
+		r.plugins = make(map[string]Plugin[T], len(plugins))
+	}
 	for _, p := range plugins {
 		name := p.Name()
 		if _, exists := r.plugins[name]; exists {

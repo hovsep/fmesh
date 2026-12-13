@@ -29,18 +29,17 @@ type Component struct {
 	// and cleared by its Add and Remove. Nil outside a mesh.
 	owner   *Collection
 	hooks   *Hooks
-	plugins *plugin.Registry[*Component]
+	plugins plugin.Registry[*Component]
 }
 
 // New creates a new component with the given name and options.
 func New(name string, opts ...Option) (*Component, error) {
 	c := &Component{
-		name:    name,
-		meta:    meta.New(),
-		logger:  newDefaultLogger(name),
-		state:   newState(),
-		hooks:   newHooks(),
-		plugins: plugin.NewRegistry[*Component](),
+		name:   name,
+		meta:   meta.New(),
+		logger: newDefaultLogger(name),
+		state:  newState(),
+		hooks:  newHooks(),
 	}
 	c.inputPorts = port.NewCollection(name, c.structureLocked)
 	c.outputPorts = port.NewCollection(name, c.structureLocked)

@@ -26,7 +26,7 @@ type FMesh struct {
 	logger      *slog.Logger
 	config      config
 	hooks       *Hooks
-	plugins     *plugin.Registry[*FMesh]
+	plugins     plugin.Registry[*FMesh]
 	livelock    livelockDetector // per run; reset by cleanUpPreviousRun
 	inbox       <-chan Inbound   // per run; nil once closed, so it is not read again
 	running     atomic.Bool      // set for the whole of Run; see ErrAlreadyRunning
@@ -40,12 +40,11 @@ type FMesh struct {
 // New creates a new F-Mesh with the default configuration and applies any provided options.
 func New(name string, opts ...Option) (*FMesh, error) {
 	fm := &FMesh{
-		name:    name,
-		meta:    meta.New(),
-		logger:  newDefaultLogger(name),
-		config:  newDefaultConfig(),
-		hooks:   newHooks(),
-		plugins: plugin.NewRegistry[*FMesh](),
+		name:   name,
+		meta:   meta.New(),
+		logger: newDefaultLogger(name),
+		config: newDefaultConfig(),
+		hooks:  newHooks(),
 	}
 	// The structure is frozen for as long as Run is in progress.
 	fm.components = component.NewCollection(name, fm.running.Load)

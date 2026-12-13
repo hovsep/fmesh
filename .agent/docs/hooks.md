@@ -1,7 +1,7 @@
 # Hooks & plugins — extension points
 
 Source: `hooks.go`, `component/hooks.go`, `component/activation.go`, `port/hooks.go`,
-`internal/hook/hook_group.go`, `plugin.go`, `component/plugin.go`, `internal/plugin/registry.go`.
+`internal/hook/hook_group.go`, `plugin.go`, `component/plugin.go`, `port/plugin.go`, `internal/plugin/registry.go`.
 
 ## The hook primitive
 
@@ -104,7 +104,7 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
 
 ## Plugins
 
-Two levels, same shape: `Name() string` + `Init(T) error`, registered with a `WithPlugins(...)`
+Three levels, same shape: `Name() string` + `Init(T) error`, registered with a `WithPlugins(...)`
 option, queried with `HasPlugin(name)`. A duplicate name is a construction error. A plugin is
 just an initialization bundle — usually it registers hooks.
 
@@ -115,18 +115,23 @@ something a plugin only when it must take part in the run.
 
 | Level | Interface | Registration | `Init` receives | Query |
 |---|---|---|---|---|
+| Port | `port.Plugin` | `port.WithPlugins(...)` | `*Port` | `p.HasPlugin(name)` |
 | Component | `component.Plugin` | `component.WithPlugins(...)` | `*Component` | `c.HasPlugin(name)` |
 | Mesh | `fmesh.Plugin` | `fmesh.WithPlugins(...)` | `*FMesh` | `fm.HasPlugin(name)` |
 
-- Storage, the duplicate check and init order are shared: both levels hold an
-  `internal/plugin.Registry[T]` and call its `InitAll`. Only the public interfaces and the
-  `WithPlugins` options (typed as each level's `Option`) live at the level itself, so the two cannot
-  drift.
-- **Both levels `Init` in sorted name order**, not map order. Plugins register hooks and hooks fire
+- Storage, the duplicate check and init order are shared: every level holds an
+  `internal/plugin.Registry[T]` by value (the zero value is empty and allocates nothing until the
+  first `Add`, which matters for ports) and calls its `InitAll`. Only the public interfaces and the
+  `WithPlugins` options (typed as each level's `Option`) live at the level itself, so the levels
+  cannot drift.
+- **Every level `Init`s in sorted name order**, not map order. Plugins register hooks and hooks fire
   in registration order, so init order is observable and must not vary between runs.
 - **Component**: `Init` runs inside `component.New` after all other options, and may change the
   component's ports and metadata as well as its hooks. Order in `New`: options → plugin `Init`s →
   `OnCreation` hooks.
+- **Port**: `Init` runs inside `port.NewInput`/`NewOutput` after all other options. The port is not
+  attached yet, so `ComponentName()` is `""` in `Init`; hooks read it when they fire. One plugin
+  value may initialize many ports, so per-port state must not live in the plugin.
 - **Mesh**: `Init` runs inside `fmesh.New` after the options *and* after `runtimeInfo` is built, so
   a plugin sees a fully configured mesh.
 
