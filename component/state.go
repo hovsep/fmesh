@@ -1,11 +1,6 @@
 package component
 
-import (
-	"fmt"
-	"iter"
-	"maps"
-	"slices"
-)
+import "fmt"
 
 // State is a component's key-value storage that persists across cycles and runs.
 // With a state store (WithStateStore) it is also kept outside the process.
@@ -73,20 +68,10 @@ func (s State) Set(key string, value any) {
 	s.volatile[key] = value
 }
 
-// All iterates over the keys and values in key order. Setting or deleting a
-// key while iterating is allowed: the keys are collected when the loop starts.
-func (s State) All() iter.Seq2[string, any] {
-	return func(yield func(string, any) bool) {
-		for _, k := range slices.Sorted(maps.Keys(s.volatile)) {
-			v, ok := s.volatile[k]
-			if !ok {
-				continue // deleted during the loop
-			}
-			if !yield(k, v) {
-				return
-			}
-		}
-	}
+// All returns the map State keeps its values in. It is the live map, not a
+// copy: writing to it is the same as Set and Delete.
+func (s State) All() map[string]any {
+	return s.volatile
 }
 
 // Delete deletes the key.
