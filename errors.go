@@ -2,6 +2,7 @@ package fmesh
 
 import (
 	"errors"
+
 	"github.com/hovsep/fmesh/internal/collection"
 )
 
