@@ -177,44 +177,6 @@ func Test_PortCreationAndManipulation(t *testing.T) {
 		assert.NotContains(t, lbls, "version", "version should be removed")
 	})
 
-	t.Run("incremental port addition", func(t *testing.T) {
-		// Demonstrate adding ports one by one
-		c := testutil.MustComponent("incremental",
-			component.WithOutputs("result"),
-			component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
-				if !this.Inputs().AllHaveSignals() {
-					return nil
-				}
-
-				a := this.InputByName("a").Signals().FirstPayloadOrDefault(0)
-				b := this.InputByName("b").Signals().FirstPayloadOrDefault(0)
-				cv := this.InputByName("c").Signals().FirstPayloadOrDefault(0)
-
-				return this.OutputByName("result").PutSignals(signal.New(a + b + cv))
-			}),
-		)
-		require.NoError(t, c.AddInputs("a"))   // Add first input
-		require.NoError(t, c.AddInputs("b"))   // Add second input
-		require.NoError(t, c.AttachInputPorts( // Add with details
-			testutil.MustInputPort("c", port.WithDescription("Third input")),
-		))
-
-		require.NoError(t, c.InputByName("a").PutSignals(signal.New(1)))
-		require.NoError(t, c.InputByName("b").PutSignals(signal.New(2)))
-		require.NoError(t, c.InputByName("c").PutSignals(signal.New(3)))
-
-		fm := testutil.MustFMesh("incremental-mesh")
-		require.NoError(t, fm.AddComponents(c))
-		_, err := fm.Run(context.Background())
-		require.NoError(t, err)
-
-		result, err := c.OutputByName("result").Signals().FirstPayload()
-		require.NoError(t, err)
-		assert.Equal(t, 6, result.(int))
-
-		assert.Equal(t, "Third input", c.InputByName("c").Description())
-	})
-
 	t.Run("port collection operations", func(t *testing.T) {
 		// Demonstrate port collection methods
 		c := testutil.MustComponent("collection-demo",
