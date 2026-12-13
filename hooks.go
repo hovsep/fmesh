@@ -9,6 +9,7 @@ import (
 	"github.com/hovsep/fmesh/component"
 	"github.com/hovsep/fmesh/cycle"
 	"github.com/hovsep/fmesh/internal/hook"
+	"github.com/hovsep/fmesh/port"
 )
 
 // CycleContext provides context for cycle-level hooks.
@@ -76,39 +77,69 @@ func logActivationResults(ctx context.Context, cc *CycleContext) error {
 //
 // Components and ports cannot point at the wrong container: an owning
 // collection sets the link and a second owner is refused. What can still go
-// wrong is a pipe whose destination is not part of this mesh, because a pipe
-// is made between two ports, before or after their components join a mesh.
+// wrong is a pipe with an end outside this mesh, because a pipe is made
+// between two ports, before or after their components join a mesh, and a
+// port removed from its component keeps its pipes. Both ends record every
+// pipe, so walking outputs and inputs catches a foreign end on either side.
 func validateMeshStructure(_ context.Context, fm *FMesh) error {
 	if fm.Components().IsEmpty() {
 		return ErrNoComponents
 	}
 	for c := range fm.Components().All() {
-		if err := validatePipes(fm, c); err != nil {
-			return err
+		for out := range c.Outputs().All() {
+			for dest := range out.Pipes().All() {
+				if err := fm.validatePipeEnd(out, dest, "destination"); err != nil {
+					return err
+				}
+			}
+		}
+		for in := range c.Inputs().All() {
+			for src := range in.Pipes().All() {
+				if err := fm.validatePipeEnd(src, in, "source"); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
 }
 
-// validatePipes checks that every pipe out of c ends on an input port of a
-// component of this mesh. It compares identities, not names: a component of
-// another mesh that happens to share a name is not this mesh's.
-func validatePipes(fm *FMesh, c *component.Component) error {
-	for p := range c.Outputs().All() {
-		for dest := range p.Pipes().All() {
-			destName := dest.ComponentName()
-			if destName == "" {
-				return fmt.Errorf("pipe %s.%s -> %s leads to a port that belongs to no component",
-					c.Name(), p.Name(), dest.Name())
-			}
-			destComponent := fm.Components().ByName(destName)
-			if destComponent == nil || destComponent.InputByName(dest.Name()) != dest {
-				return fmt.Errorf("pipe %s.%s -> %s.%s leads to a component that is not in this mesh",
-					c.Name(), p.Name(), destName, dest.Name())
-			}
+// validatePipeEnd checks that one end of the pipe from -> to, its source or its
+// destination, is a port of a component this mesh holds. It compares
+// identities, not names: a same-named component of another mesh is not this
+// mesh's.
+func (fm *FMesh) validatePipeEnd(from, to *port.Port, end string) error {
+	p := to
+	if end == "source" {
+		p = from
+	}
+	owner := p.ComponentName()
+	if owner == "" {
+		return fmt.Errorf("pipe %s: the %s belongs to no component", pipeName(from, to), end)
+	}
+	var held *port.Port
+	if c := fm.Components().ByName(owner); c != nil {
+		held = c.Inputs().ByName(p.Name())
+		if end == "source" {
+			held = c.Outputs().ByName(p.Name())
 		}
 	}
+	if held != p {
+		return fmt.Errorf("pipe %s: the %s is on a component that is not in this mesh", pipeName(from, to), end)
+	}
 	return nil
+}
+
+// pipeName names a pipe by its ends, component.port where a port has one.
+func pipeName(from, to *port.Port) string {
+	return portPath(from) + " -> " + portPath(to)
+}
+
+func portPath(p *port.Port) string {
+	if c := p.ComponentName(); c != "" {
+		return c + "." + p.Name()
+	}
+	return p.Name()
 }
 
 // OnComponentAdded registers a hook called after each component is successfully added to the mesh.

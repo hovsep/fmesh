@@ -136,7 +136,8 @@ nothing per instance and render normally in godoc. Two limits:
   - Hook context structs on hot paths are built only behind `hook.Group.IsEmpty()`: a `Trigger`
     argument escapes to the heap even with no hooks, which would cost one allocation per pipe, per
     flush, per cycle.
-  - `PipeTo` is output→input only, validates direction at call time, and returns `error`.
+  - `PipeTo` is output→input only, validates direction at call time, and returns `error`. Both ends
+    record the pipe: `Pipes()` is the destinations of an output and the sources of an input.
   - **Ownership is the only child→container link.** A component's two sides are owning port
     collections (`port.NewOwningCollection`) and a mesh's components an owning component collection
     (`component.NewOwningCollection`), both built on `internal/collection.NewOwningKeyed`: `Add`

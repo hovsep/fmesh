@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -850,4 +851,43 @@ func TestPort_NilSourceStillReportsPipeToAsError(t *testing.T) {
 	err := missing.PipeTo(mustInput("in"))
 
 	require.ErrorIs(t, err, ErrNilPort)
+}
+
+func TestPort_PipeToRecordsBothEnds(t *testing.T) {
+	t.Run("each end lists the other", func(t *testing.T) {
+		out, in1, in2 := mustOutputPort(t, "out"), mustInputPort(t, "in1"), mustInputPort(t, "in2")
+		require.NoError(t, out.PipeTo(in1, in2))
+		require.NoError(t, out.PipeTo(in1))
+
+		assert.Equal(t, []*Port{in1, in2, in1}, slices.Collect(out.Pipes().All()))
+		assert.Equal(t, []*Port{out, out}, slices.Collect(in1.Pipes().All()), "piping twice is recorded twice")
+		assert.Equal(t, []*Port{out}, slices.Collect(in2.Pipes().All()))
+	})
+
+	t.Run("a pipe whose hook fails is removed from both ends", func(t *testing.T) {
+		out, in := mustOutputPort(t, "out"), mustInputPort(t, "in")
+		other := mustOutputPort(t, "other")
+		require.NoError(t, other.PipeTo(in))
+		require.NoError(t, in.SetupHooks(func(h *Hooks) {
+			h.OnInboundPipe(func(context.Context, *InboundPipeContext) error { return errors.New("no") })
+		}))
+
+		require.Error(t, out.PipeTo(in))
+		assert.True(t, out.Pipes().IsEmpty())
+		assert.Equal(t, []*Port{other}, slices.Collect(in.Pipes().All()))
+	})
+}
+
+func mustOutputPort(t *testing.T, name string) *Port {
+	t.Helper()
+	p, err := NewOutput(name)
+	require.NoError(t, err)
+	return p
+}
+
+func mustInputPort(t *testing.T, name string) *Port {
+	t.Helper()
+	p, err := NewInput(name)
+	require.NoError(t, err)
+	return p
 }
