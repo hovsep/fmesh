@@ -57,5 +57,7 @@ var (
 	// a mesh while its Run is in progress, from BeforeRun to AfterRun: adding or
 	// removing components and ports, and piping. Change the mesh before Run or
 	// between runs. It is the same error the port and component packages return.
+	// It is a guard, not synchronization: a change from another goroutine that
+	// races the start of Run is still a data race.
 	ErrStructureLocked = collection.ErrLocked
 )

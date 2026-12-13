@@ -300,7 +300,9 @@ func (p *Port) HasPipes() bool {
 // PipeTo connects this port to destination ports.
 // Flushing fans out the same *Signal pointers to every destination, so
 // payloads must be treated as immutable by all receiving components.
-// A failing pipe hook removes that pipe; pipes made earlier in the call stay.
+// Every destination is validated, and checked against the lock, before any
+// pipe is made, so a refused call changes nothing. A failing pipe hook removes
+// that pipe; pipes made earlier in the call stay.
 // While the mesh of either end runs, it fails with fmesh.ErrStructureLocked.
 func (p *Port) PipeTo(destPorts ...*Port) error {
 	for _, destPort := range destPorts {
@@ -311,6 +313,8 @@ func (p *Port) PipeTo(destPorts ...*Port) error {
 			return fmt.Errorf("%w: cannot pipe %s.%s -> %s.%s",
 				collection.ErrLocked, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
 		}
+	}
+	for _, destPort := range destPorts {
 		index := p.pipes.Len()
 		p.pipes.add(destPort)
 
@@ -373,7 +377,7 @@ func ForwardWithMap(ctx context.Context, source, dest *Port, mapperFunc signal.M
 
 // locked reports whether the port's mesh is running, which freezes its pipes.
 func (p *Port) locked() bool {
-	return p.owner != nil && p.owner.Locked()
+	return p.owner != nil && p.owner.locked()
 }
 
 // ComponentName returns the name of the component the port belongs to, or ""

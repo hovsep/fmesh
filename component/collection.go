@@ -80,3 +80,8 @@ func (c *Collection) Filter(predicate Predicate) *Collection {
 func (c *Collection) ownerName() string {
 	return collection.OwnerName(c.keyedComponents)
 }
+
+// locked reports whether the collection's mesh is running.
+func (c *Collection) locked() bool {
+	return collection.Locked(c.keyedComponents)
+}
