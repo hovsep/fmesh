@@ -22,17 +22,37 @@ func WithOutputs(portNames ...string) Option {
 	}
 }
 
-// WithIndexedInputs is a component option that creates prefixed indexed input ports.
-func WithIndexedInputs(prefix string, startIndex, endIndex int) Option {
+// WithInput is a component option that creates one input port with port
+// options, such as port.WithDescription or port.WithPlugins.
+//
+//	component.WithInput("count", port.WithDescription("items to count"))
+func WithInput(name string, opts ...port.Option) Option {
 	return func(c *Component) error {
-		return c.addIndexedPorts(port.DirectionIn, prefix, startIndex, endIndex)
+		return c.addPort(port.DirectionIn, name, opts...)
 	}
 }
 
-// WithIndexedOutputs is a component option that creates prefixed indexed output ports.
-func WithIndexedOutputs(prefix string, startIndex, endIndex int) Option {
+// WithOutput is a component option that creates one output port with port
+// options. See WithInput.
+func WithOutput(name string, opts ...port.Option) Option {
 	return func(c *Component) error {
-		return c.addIndexedPorts(port.DirectionOut, prefix, startIndex, endIndex)
+		return c.addPort(port.DirectionOut, name, opts...)
+	}
+}
+
+// WithIndexedInputs is a component option that creates prefixed indexed input
+// ports. Every port gets the same port options.
+func WithIndexedInputs(prefix string, startIndex, endIndex int, opts ...port.Option) Option {
+	return func(c *Component) error {
+		return c.addIndexedPorts(port.DirectionIn, prefix, startIndex, endIndex, opts...)
+	}
+}
+
+// WithIndexedOutputs is a component option that creates prefixed indexed output
+// ports. Every port gets the same port options.
+func WithIndexedOutputs(prefix string, startIndex, endIndex int, opts ...port.Option) Option {
+	return func(c *Component) error {
+		return c.addIndexedPorts(port.DirectionOut, prefix, startIndex, endIndex, opts...)
 	}
 }
 
@@ -67,8 +87,19 @@ func (c *Component) addPorts(direction port.Direction, portNames ...string) erro
 	return c.attach(side, ports, "add")
 }
 
-// addIndexedPorts creates prefixed ports numbered startIndex..endIndex inclusive.
-func (c *Component) addIndexedPorts(direction port.Direction, prefix string, startIndex, endIndex int) error {
+// addPort creates one port with port options on one side of the component.
+func (c *Component) addPort(direction port.Direction, name string, opts ...port.Option) error {
+	side := c.sideFor(direction)
+	p, err := side.create(name, opts...)
+	if err != nil {
+		return fmt.Errorf("failed to create %s port %q: %w", side.name, name, err)
+	}
+	return c.attach(side, []*port.Port{p}, "add")
+}
+
+// addIndexedPorts creates prefixed ports numbered startIndex..endIndex
+// inclusive, each with the same port options.
+func (c *Component) addIndexedPorts(direction port.Direction, prefix string, startIndex, endIndex int, opts ...port.Option) error {
 	if startIndex > endIndex {
 		return port.ErrInvalidRangeForIndexedGroup
 	}
@@ -76,7 +107,7 @@ func (c *Component) addIndexedPorts(direction port.Direction, prefix string, sta
 	side := c.sideFor(direction)
 	ports := make([]*port.Port, 0, endIndex-startIndex+1)
 	for i := startIndex; i <= endIndex; i++ {
-		p, err := side.create(fmt.Sprintf("%s%d", prefix, i))
+		p, err := side.create(fmt.Sprintf("%s%d", prefix, i), opts...)
 		if err != nil {
 			return fmt.Errorf("failed to create indexed %s port: %w", side.name, err)
 		}
@@ -119,14 +150,28 @@ func (c *Component) AddOutputs(portNames ...string) error {
 	return c.addPorts(port.DirectionOut, portNames...)
 }
 
-// AddIndexedInputs creates multiple prefixed input ports and attaches them to the component.
-func (c *Component) AddIndexedInputs(prefix string, startIndex, endIndex int) error {
-	return c.addIndexedPorts(port.DirectionIn, prefix, startIndex, endIndex)
+// AddInput creates one input port with port options and attaches it to the
+// component. See WithInput.
+func (c *Component) AddInput(name string, opts ...port.Option) error {
+	return c.addPort(port.DirectionIn, name, opts...)
 }
 
-// AddIndexedOutputs creates multiple prefixed output ports and attaches them to the component.
-func (c *Component) AddIndexedOutputs(prefix string, startIndex, endIndex int) error {
-	return c.addIndexedPorts(port.DirectionOut, prefix, startIndex, endIndex)
+// AddOutput creates one output port with port options and attaches it to the
+// component. See WithInput.
+func (c *Component) AddOutput(name string, opts ...port.Option) error {
+	return c.addPort(port.DirectionOut, name, opts...)
+}
+
+// AddIndexedInputs creates multiple prefixed input ports and attaches them to
+// the component. Every port gets the same port options.
+func (c *Component) AddIndexedInputs(prefix string, startIndex, endIndex int, opts ...port.Option) error {
+	return c.addIndexedPorts(port.DirectionIn, prefix, startIndex, endIndex, opts...)
+}
+
+// AddIndexedOutputs creates multiple prefixed output ports and attaches them to
+// the component. Every port gets the same port options.
+func (c *Component) AddIndexedOutputs(prefix string, startIndex, endIndex int, opts ...port.Option) error {
+	return c.addIndexedPorts(port.DirectionOut, prefix, startIndex, endIndex, opts...)
 }
 
 // AttachInputPorts attaches pre-configured input ports (must be created with port.NewInput).
@@ -139,17 +184,17 @@ func (c *Component) AttachOutputPorts(ports ...*port.Port) error {
 	return c.attachPorts(port.DirectionOut, ports...)
 }
 
-// RemoveInputs removes input ports by name, the reverse of AddInputs. Every
-// pipe into a removed port is unpiped first; the port keeps its signals and
-// belongs to no component afterwards. A name the component has no input port
+// RemoveInputs removes input ports by name, the reverse of AddInputs and
+// AddInput. Every pipe into a removed port is unpiped first; the port keeps its
+// signals and belongs to no component afterwards. A name the component has no input port
 // for is an error, and then nothing is removed. While the component's mesh
 // runs it fails with fmesh.ErrStructureLocked.
 func (c *Component) RemoveInputs(portNames ...string) error {
 	return c.removePorts(port.DirectionIn, portNames...)
 }
 
-// RemoveOutputs removes output ports by name, the reverse of AddOutputs, and
-// unpipes them first. Errors as RemoveInputs.
+// RemoveOutputs removes output ports by name, the reverse of AddOutputs and
+// AddOutput, and unpipes them first. Errors as RemoveInputs.
 func (c *Component) RemoveOutputs(portNames ...string) error {
 	return c.removePorts(port.DirectionOut, portNames...)
 }
