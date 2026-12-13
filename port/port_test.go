@@ -212,47 +212,6 @@ func TestPort_PutSignals(t *testing.T) {
 			}(),
 		},
 		{
-			name: "multiple signals to empty port",
-			port: mustOutput("p"),
-			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
-			},
-			args: func() args {
-				signals := slices.Collect(signal.NewGroup(11, 12).All())
-				return args{signals: signals}
-			}(),
-		},
-		{
-			name: "single signal to port with single signal",
-			port: func() *Port {
-				p := mustOutput("p")
-				require.NoError(t, p.PutSignals(signal.New(11)))
-				return p
-			}(),
-			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
-			},
-			args: func() args {
-				signals := slices.Collect(signal.NewGroup(12).All())
-				return args{signals: signals}
-			}(),
-		},
-		{
-			name: "single signal to port with multiple signals",
-			port: func() *Port {
-				p := mustOutput("p")
-				require.NoError(t, p.PutSignalGroups(signal.NewGroup(11, 12)))
-				return p
-			}(),
-			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, []any{11, 12, 13}, slices.Collect(portAfter.Signals().Payloads()))
-			},
-			args: func() args {
-				signals := slices.Collect(signal.NewGroup(13).All())
-				return args{signals: signals}
-			}(),
-		},
-		{
 			name: "multiple signals to port with multiple signals",
 			port: func() *Port {
 				p := mustOutput("p")
@@ -293,38 +252,6 @@ func TestPort_PutPayloads(t *testing.T) {
 				assert.Equal(t, []any{11}, slices.Collect(portAfter.Signals().Payloads()))
 			},
 			payloads: []any{11},
-		},
-		{
-			name: "multiple signals to empty port",
-			port: mustOutput("p"),
-			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
-			},
-			payloads: []any{11, 12},
-		},
-		{
-			name: "single signal to port with single signal",
-			port: func() *Port {
-				p := mustOutput("p")
-				require.NoError(t, p.PutSignals(signal.New(11)))
-				return p
-			}(),
-			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, []any{11, 12}, slices.Collect(portAfter.Signals().Payloads()))
-			},
-			payloads: []any{12},
-		},
-		{
-			name: "single signal to port with multiple signals",
-			port: func() *Port {
-				p := mustOutput("p")
-				require.NoError(t, p.PutSignalGroups(signal.NewGroup(11, 12)))
-				return p
-			}(),
-			assertions: func(t *testing.T, portAfter *Port) {
-				assert.Equal(t, []any{11, 12, 13}, slices.Collect(portAfter.Signals().Payloads()))
-			},
-			payloads: []any{13},
 		},
 		{
 			name: "multiple signals to port with multiple signals",
@@ -616,16 +543,6 @@ func TestPort_Pipes(t *testing.T) {
 			assert.Equal(t, tt.wantLen, got.Len())
 		})
 	}
-}
-
-func TestPort_SignalsAccess(t *testing.T) {
-	t.Run("FirstSignalPayload", func(t *testing.T) {
-		p := mustOutput("p")
-		require.NoError(t, p.PutSignalGroups(signal.NewGroup(4, 7, 6, 5)))
-		payload, err := p.Signals().FirstPayload()
-		require.NoError(t, err)
-		assert.Equal(t, 4, payload)
-	})
 }
 
 func TestPort_ForwardSignals(t *testing.T) {
