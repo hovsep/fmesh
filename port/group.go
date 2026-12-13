@@ -7,8 +7,7 @@ import (
 	"github.com/hovsep/fmesh/meta"
 )
 
-// portSlice hides the embedded field name so it cannot be reached or
-// reassigned from outside; only the base's exported read methods promote.
+// portSlice is a lowercase alias, so the embedded field stays unexported.
 type portSlice = collection.Slice[*Port]
 
 // Group is a read-only list of ports: a port's pipes, or a selection of a
@@ -20,7 +19,6 @@ type Group struct {
 	meta *meta.Meta
 }
 
-// newGroup creates an empty group.
 func newGroup() *Group {
 	return &Group{
 		meta: meta.New(),
@@ -50,7 +48,7 @@ func (g *Group) raw() []*Port { return collection.Items(&g.portSlice) }
 // Meta returns the group's own metadata store.
 func (g *Group) Meta() *meta.Meta { return g.meta }
 
-// add appends ports to the group in place. Internal use only; always succeeds.
+// add appends ports to the group in place.
 func (g *Group) add(ports ...*Port) {
 	collection.AppendItems(&g.portSlice, ports...)
 }

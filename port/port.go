@@ -164,22 +164,17 @@ func (p *Port) Signals() *signal.Group {
 	return p.signals
 }
 
-// PutSignals adds signals to the port.
-// When the OnSignalsAdded hook fails, the port is restored to its previous state.
-//
-// Seeding a mesh happens before there is a run to cancel, so this takes no
-// context and the OnSignalsAdded hook receives context.Background(). Delivery
-// during a run goes through Flush or PutSignalGroupsContext, which pass the run
-// context along.
+// PutSignals adds signals to the port, restoring it when an OnSignalsAdded hook
+// fails. It is for seeding, so the hook gets context.Background(); during a run
+// use PutSignalGroupsContext.
 func (p *Port) PutSignals(signals ...*signal.Signal) error {
 	p.mustExist()
 	return p.putSignals(context.Background(), signals)
 }
 
-// PutSignalGroupsContext is PutSignalGroups with a context, which the
-// OnSignalsAdded hook receives. It is for code that delivers signals during a run on the run's
-// own goroutine, such as the mesh inbox. Like every port method it is not safe
-// for concurrent use: never call it from another goroutine while the mesh runs.
+// PutSignalGroupsContext is PutSignalGroups with a context for the
+// OnSignalsAdded hook, for delivery during a run on the run's goroutine (the
+// mesh inbox). Like every port method it is not safe for concurrent use.
 func (p *Port) PutSignalGroupsContext(ctx context.Context, signalGroups ...*signal.Group) error {
 	p.mustExist()
 	for _, group := range signalGroups {
@@ -190,8 +185,7 @@ func (p *Port) PutSignalGroupsContext(ctx context.Context, signalGroups ...*sign
 	return nil
 }
 
-// PutPayloads creates signals from given payloads.
-// When the OnSignalsAdded hook fails, the port is restored to its previous state.
+// PutPayloads puts a signal for each payload, as PutSignals does.
 func (p *Port) PutPayloads(payloads ...any) error {
 	p.mustExist()
 	return p.putSignals(context.Background(), signalsOf(signal.NewGroup(payloads...)))
@@ -208,9 +202,8 @@ func (p *Port) putSignals(ctx context.Context, signals []*signal.Signal) error {
 	previousSignals := p.Signals()
 	p.setSignals(previousSignals.With(signals...))
 
-	// The hook context escapes to the heap whether or not anything reads it, so
-	// the common case of no hook must not reach the composite literal (this runs
-	// once per pipe delivery, per cycle).
+	// The hook context escapes to the heap even unread, so skip it when there is
+	// no hook: this runs once per pipe delivery, per cycle.
 	if p.hooks.onSignalsAdded.IsEmpty() {
 		return nil
 	}
@@ -245,8 +238,7 @@ func (p *Port) Clear(ctx context.Context) error {
 	signalsCleared := p.Signals().Len()
 	p.setSignals(emptyGroup)
 
-	// Same allocation guard as putSignals: this runs for every port on every
-	// cycle, and the context struct escapes even with no hooks registered.
+	// Same allocation guard as putSignals.
 	if p.hooks.onClear.IsEmpty() {
 		return nil
 	}
@@ -261,9 +253,7 @@ func (p *Port) Clear(ctx context.Context) error {
 	return nil
 }
 
-// Flush delivers the port's signals through every pipe, then clears it (output
-// ports only). Every destination receives the same *Signal pointers.
-//
+// Flush delivers an output port's signals through every pipe, then clears it.
 // Every pipe is attempted; on any failure the errors are joined and the port is
 // not cleared, so a retry re-delivers to the destinations that succeeded.
 func (p *Port) Flush(ctx context.Context) error {
@@ -277,8 +267,7 @@ func (p *Port) Flush(ctx context.Context) error {
 	}
 
 	signals := signalsOf(p.Signals())
-	// The hook context escapes to the heap whether or not anything reads it, so
-	// the common case of no hook must not reach the composite literal.
+	// Same allocation guard as putSignals.
 	notifyDelivery := !p.hooks.onSignalsDelivered.IsEmpty()
 
 	var deliveryErrs error
@@ -309,15 +298,13 @@ func (p *Port) HasSignals() bool {
 	return !p.Signals().IsEmpty()
 }
 
-// HasPipes says whether a port has pipes: destinations for an output, sources
-// for an input.
+// HasPipes reports whether the port has pipes.
 func (p *Port) HasPipes() bool {
 	return !p.Pipes().IsEmpty()
 }
 
-// ForwardSignals copies all signals from source to destination port without clearing source.
-// The same *Signal pointers are shared with the destination; payloads must be
-// treated as immutable because downstream components activate concurrently.
+// ForwardSignals copies all signals from source to dest without clearing
+// source. The *Signal pointers are shared, as with PipeTo.
 func ForwardSignals(ctx context.Context, source, dest *Port) error {
 	return dest.putSignals(ctx, signalsOf(source.Signals()))
 }

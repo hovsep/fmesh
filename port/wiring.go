@@ -15,13 +15,11 @@ type Pipe struct {
 	To   *Port
 }
 
-// PipeTo connects this port to destination ports.
-// Flushing fans out the same *Signal pointers to every destination, so
-// payloads must be treated as immutable by all receiving components.
-// Every destination is validated, and checked against the lock, before any
-// pipe is made, so a refused call changes nothing. A failing pipe hook removes
-// that pipe; pipes made earlier in the call stay.
-// While the mesh of either end runs, it fails with fmesh.ErrStructureLocked.
+// PipeTo connects this port to destination ports. Flushing fans out the same
+// *Signal pointers to every destination, so receivers must treat payloads as
+// immutable. Every destination is validated, and checked against the lock
+// (fmesh.ErrStructureLocked), before any pipe is made. A failing pipe hook
+// removes that pipe; pipes made earlier in the call stay.
 func (p *Port) PipeTo(destPorts ...*Port) error {
 	for _, destPort := range destPorts {
 		if err := validatePipe(p, destPort); err != nil {
@@ -46,8 +44,7 @@ func (p *Port) PipeTo(destPorts ...*Port) error {
 }
 
 // triggerPipeHooks fires OnOutboundPipe on this port, then OnInboundPipe on the
-// destination. Wiring happens before there is a run to cancel, so the pipe hooks
-// get context.Background() like every other construction-time hook.
+// destination, with context.Background() like every construction-time hook.
 func (p *Port) triggerPipeHooks(destPort *Port) error {
 	if err := p.hooks.onOutboundPipe.Trigger(context.Background(), &OutboundPipeContext{
 		SourcePort:      p,
@@ -64,15 +61,11 @@ func (p *Port) triggerPipeHooks(destPort *Port) error {
 	return nil
 }
 
-// Unpipe removes one pipe from this port to each destination: the reverse of
-// PipeTo, so a pair piped twice needs two Unpipe calls (or UnpipeAll). Every
-// destination is checked first, and on ErrNotPiped, a wrong direction or a nil
-// port nothing is removed. While the mesh of either end runs it fails with
-// fmesh.ErrStructureLocked.
-//
-// OnOutboundUnpipe on this port and OnInboundUnpipe on the destination run
-// once every pipe of the call is removed, one pair per pipe, as observers:
-// their errors are joined and returned, and the pipes stay removed.
+// Unpipe removes one pipe from this port to each destination, so a pair piped
+// twice needs two calls (or UnpipeAll). Every destination is checked first;
+// on ErrNotPiped, a wrong direction, a nil port or a lock nothing is removed.
+// The unpipe hooks run once all pipes are removed, as observers: their errors
+// are joined and returned, and the pipes stay removed.
 func (p *Port) Unpipe(destPorts ...*Port) error {
 	// Checked against what is left, so naming a destination twice needs two pipes.
 	remaining := slices.Clone(p.pipes.raw())
@@ -90,9 +83,8 @@ func (p *Port) Unpipe(destPorts ...*Port) error {
 }
 
 // UnpipeAll removes every pipe from this port to each destination, however
-// many times the pair was piped. It fails as Unpipe does, ErrNotPiped included
-// for a destination with no pipe, and runs the unpipe hooks once per removed
-// pipe.
+// many times the pair was piped. It fails as Unpipe does and runs the unpipe
+// hooks once per removed pipe.
 func (p *Port) UnpipeAll(destPorts ...*Port) error {
 	var removed []*Port
 	for _, destPort := range destPorts {
@@ -129,10 +121,8 @@ func (p *Port) errNotPiped(destPort *Port) error {
 	return fmt.Errorf("%w: %s.%s -> %s.%s", ErrNotPiped, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
 }
 
-// unpipe removes one pipe per entry of destPorts, all checked to exist, then
-// fires the unpipe hooks. Every pipe goes before any hook fires, so a hook
-// that changes the wiring cannot pull a pipe out from under the rest of the
-// call.
+// unpipe removes one pipe per entry of destPorts, all checked to exist, before
+// firing any unpipe hook, so a hook that rewires cannot disturb the rest.
 func (p *Port) unpipe(destPorts []*Port) error {
 	for _, destPort := range destPorts {
 		p.pipes.setPorts(removeFirst(p.pipes.raw(), destPort))
@@ -207,7 +197,6 @@ func validatePipe(srcPort, dstPort *Port) error {
 		return ErrNilPort
 	}
 
-	// Pipes must go from output to input
 	if !srcPort.IsOutput() || !dstPort.IsInput() {
 		return ErrInvalidPipeDirection
 	}
@@ -215,9 +204,8 @@ func validatePipe(srcPort, dstPort *Port) error {
 	return nil
 }
 
-// MultiPipe wires several 1:1 connections and says which one failed. A nil port
-// is reported rather than panicked on: the usual cause is a port name that does
-// not exist, and the name is what the caller needs told.
+// MultiPipe wires several 1:1 connections and says which one failed. A nil
+// port, usually a mistyped port name, is reported instead of panicking.
 func MultiPipe(pipes ...Pipe) error {
 	for _, p := range pipes {
 		if p.From == nil || p.To == nil {
