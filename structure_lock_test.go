@@ -96,6 +96,9 @@ var structureChanges = []struct {
 	{"PipeTo into the mesh", func(f *lockFixture) error {
 		return f.outside.OutputByName("out").PipeTo(f.b.InputByName("in"))
 	}},
+	{"PipeTo a free port, then into the mesh", func(f *lockFixture) error {
+		return f.outside.OutputByName("out").PipeTo(mustPort(port.NewInput("free")), f.b.InputByName("in"))
+	}},
 	{"LoopbackPipe", func(f *lockFixture) error { return f.a.LoopbackPipe("out", "in") }},
 }
 

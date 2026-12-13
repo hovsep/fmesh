@@ -100,7 +100,7 @@ func WithMeta[T meta.Value](key string, value T) Option {
 // structureLocked reports whether the component's mesh is running, which
 // freezes its ports and pipes.
 func (c *Component) structureLocked() bool {
-	return c.owner != nil && c.owner.Locked()
+	return c.owner != nil && c.owner.locked()
 }
 
 // MeshName returns the name of the mesh the component belongs to, or "" for a
