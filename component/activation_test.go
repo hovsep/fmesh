@@ -577,6 +577,37 @@ func TestComponent_WithRetry(t *testing.T) {
 		assert.Equal(t, 3, added, "attempt 1 output, the earlier signal put back, attempt 2 output")
 	})
 
+	t.Run("the output reset hooks get the activation context", func(t *testing.T) {
+		type ctxKey struct{}
+		ctx := context.WithValue(context.Background(), ctxKey{}, "run")
+		calls := 0
+		c, err := New("c1", WithInputs("i1"), WithOutputs("o1"), WithRetry(2),
+			WithActivationFunc(fails(1, &calls, nil)))
+		require.NoError(t, err)
+		require.NoError(t, c.OutputByName("o1").PutPayloads("earlier"))
+
+		var clearCtx, restoreCtx any
+		require.NoError(t, c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
+			h.OnClear(func(ctx context.Context, _ *port.ClearContext) error {
+				clearCtx = ctx.Value(ctxKey{})
+				return nil
+			})
+			h.OnSignalsAdded(func(ctx context.Context, ac *port.SignalsAddedContext) error {
+				if len(ac.SignalsAdded) == 1 && ac.SignalsAdded[0].Payload() == "earlier" {
+					restoreCtx = ctx.Value(ctxKey{})
+				}
+				return nil
+			})
+		}))
+		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
+
+		result := c.MaybeActivate(ctx)
+
+		require.Equal(t, ActivationCodeOK, result.Code())
+		assert.Equal(t, "run", clearCtx)
+		assert.Equal(t, "run", restoreCtx, "putting the earlier signal back sees the activation context")
+	})
+
 	t.Run("an output empty before the activation is only cleared", func(t *testing.T) {
 		calls := 0
 		c, err := New("c1", WithInputs("i1"), WithOutputs("o1"), WithRetry(2),
