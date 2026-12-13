@@ -39,7 +39,7 @@ type Port struct {
 	// pipes holds the ports at the other end of this port's pipes: destinations
 	// for an output, sources for an input. PipeTo keeps both ends in step.
 	pipes *Group
-	hooks       *Hooks
+	hooks *Hooks
 	// owner is the component side (inputs or outputs) that holds this port, set
 	// and cleared by that collection's Add and Remove. Nil for a free port. An
 	// input port also keeps its owner's signal counters.
