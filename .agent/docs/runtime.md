@@ -36,8 +36,9 @@ Steps:
    activation function, hook and the drain.
 2. **`beforeRun` hooks** — include a **default hook that validates mesh structure**: both ends of
    every pipe (each port records the other end, `Port.Pipes()`) must be ports of components this
-   mesh holds, compared by identity, so a same-named component of another mesh, a free port or a
-   port removed from its component fails, naming the pipe and the bad end. It runs on **every** `Run`,
+   mesh holds, compared by identity, so a same-named component of another mesh or a free port
+   fails, naming the pipe and the bad end (removing a port or component unpipes it, so removal
+   leaves no such pipe). It runs on **every** `Run`,
    in component-name order (deterministic errors). An empty mesh fails here with
    `fmesh.ErrNoComponents`, so it never runs a cycle and user `BeforeRun` hooks do not fire.
 3. An already-canceled context stops here: **zero** cycles run.

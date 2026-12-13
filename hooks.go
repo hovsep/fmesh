@@ -78,8 +78,8 @@ func logActivationResults(ctx context.Context, cc *CycleContext) error {
 // Components and ports cannot point at the wrong container: an owning
 // collection sets the link and a second owner is refused. What can still go
 // wrong is a pipe with an end outside this mesh, because a pipe is made
-// between two ports, before or after their components join a mesh, and a
-// port removed from its component keeps its pipes. Both ends record every
+// between two ports, before or after their components join a mesh. Both ends
+// record every
 // pipe, so walking outputs and inputs catches a foreign end on either side.
 func validateMeshStructure(_ context.Context, fm *FMesh) error {
 	if fm.Components().IsEmpty() {

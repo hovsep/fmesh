@@ -1092,7 +1092,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 			wantErr: "pipe free -> c1.in: free is not a port of this mesh",
 		},
 		{
-			name: "pipe into a port removed from its component",
+			name: "removing a piped input port unpipes it",
 			getFM: func() *FMesh {
 				fm := mustNewFMesh("fm")
 				c1 := mustNewComponent("c1",
@@ -1106,7 +1106,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1, c2))
 				return fm
 			},
-			wantErr: "pipe c1.out -> in: in is not a port of this mesh",
+			wantErr: "",
 		},
 	}
 
