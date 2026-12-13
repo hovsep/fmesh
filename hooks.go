@@ -86,18 +86,34 @@ func validateMeshStructure(_ context.Context, fm *FMesh) error {
 		return ErrNoComponents
 	}
 	for c := range fm.Components().All() {
-		for out := range c.Outputs().All() {
-			for dest := range out.Pipes().All() {
-				if err := fm.validatePipeEnd(out, dest, "destination"); err != nil {
-					return err
-				}
+		if err := fm.validatePipes(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validatePipes checks both ends of every pipe into or out of c. Ports without
+// pipes are skipped before their pipes are walked, so a run of a big, sparsely
+// wired mesh does not pay an iterator per port.
+func (fm *FMesh) validatePipes(c *component.Component) error {
+	for out := range c.Outputs().All() {
+		if !out.HasPipes() {
+			continue
+		}
+		for dest := range out.Pipes().All() {
+			if err := fm.validatePipeEnd(out, dest, "destination"); err != nil {
+				return err
 			}
 		}
-		for in := range c.Inputs().All() {
-			for src := range in.Pipes().All() {
-				if err := fm.validatePipeEnd(src, in, "source"); err != nil {
-					return err
-				}
+	}
+	for in := range c.Inputs().All() {
+		if !in.HasPipes() {
+			continue
+		}
+		for src := range in.Pipes().All() {
+			if err := fm.validatePipeEnd(src, in, "source"); err != nil {
+				return err
 			}
 		}
 	}
