@@ -1,6 +1,9 @@
 package component
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // State is a component's key-value storage that persists across cycles and runs.
 // With a state store (WithStateStore) it is also kept outside the process.
@@ -68,10 +71,10 @@ func (s State) Set(key string, value any) {
 	s.volatile[key] = value
 }
 
-// All returns the map State keeps its values in. It is the live map, not a
-// copy: writing to it is the same as Set and Delete.
+// All returns a copy of every key and value. Mutating it does not affect the
+// state.
 func (s State) All() map[string]any {
-	return s.volatile
+	return maps.Clone(s.volatile)
 }
 
 // Delete deletes the key.
