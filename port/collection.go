@@ -59,7 +59,7 @@ func NewCollection() *Collection {
 func NewOwningCollection(owner string) *Collection {
 	c := &Collection{meta: meta.New()}
 	c.keyedPorts = collection.NewOwningKeyed[*Port]("port", collection.Ownership[*Port]{
-		Owner: owner,
+		Name: owner,
 		OwnerOf: func(p *Port) (string, bool) {
 			if p.owner == nil {
 				return "", false

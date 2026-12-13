@@ -250,7 +250,7 @@ var errOwned = errors.New("owned")
 func newOwning(owner string) *Keyed[*child] {
 	var k *Keyed[*child]
 	k = NewOwningKeyed[*child]("child", Ownership[*child]{
-		Owner: owner,
+		Name: owner,
 		OwnerOf: func(c *child) (string, bool) {
 			if c.owner == nil {
 				return "", false

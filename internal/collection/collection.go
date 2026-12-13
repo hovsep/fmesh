@@ -133,16 +133,16 @@ type Keyed[T Named] struct {
 	ordered []T
 	// kind is the element noun used in error messages, e.g. "port".
 	kind string
-	// own is nil for a collection that does not own its items (a view).
-	own *Ownership[T]
+	// owner is nil for a collection that does not own its items (a view).
+	owner *Ownership[T]
 }
 
 // Ownership is how an owning Keyed reaches the link on its items. The item
 // types keep that link unexported in their own package, so the package hands
 // the collection closures instead of exposing a setter.
 type Ownership[T any] struct {
-	// Owner is the name of what owns the collection, such as a component.
-	Owner string
+	// Name is the name of what owns the collection, such as a component.
+	Name string
 	// OwnerOf reports the name of the owner an item already belongs to.
 	OwnerOf func(T) (owner string, owned bool)
 	// Attach links the item to the collection; Detach clears the link.
@@ -162,25 +162,25 @@ func NewKeyed[T Named](kind string) *Keyed[T] {
 }
 
 // NewOwningKeyed creates an empty collection that owns its items (see Keyed).
-func NewOwningKeyed[T Named](kind string, own Ownership[T]) *Keyed[T] {
+func NewOwningKeyed[T Named](kind string, owner Ownership[T]) *Keyed[T] {
 	k := NewKeyed[T](kind)
-	k.own = &own
+	k.owner = &owner
 	return k
 }
 
 // IsOwning reports whether the collection owns its items. It is a function, not a
 // method, so it does not promote onto the public collections that embed Keyed.
 func IsOwning[T Named](k *Keyed[T]) bool {
-	return k.own != nil
+	return k.owner != nil
 }
 
 // OwnerName returns the name of the collection's owner, or "" for a
 // collection that owns nothing. A function for the same reason as IsOwning.
 func OwnerName[T Named](k *Keyed[T]) string {
-	if k.own == nil {
+	if k.owner == nil {
 		return ""
 	}
-	return k.own.Owner
+	return k.owner.Name
 }
 
 func byName[T Named](a, b T) int {
@@ -208,16 +208,16 @@ func (k *Keyed[T]) Add(items ...T) error {
 			return fmt.Errorf("%s %q already exists", k.kind, item.Name())
 		}
 		seen[item.Name()] = struct{}{}
-		if k.own != nil {
-			if owner, owned := k.own.OwnerOf(item); owned {
-				return fmt.Errorf("%w: %s %q belongs to %q, remove it there first", k.own.ErrOwned, k.kind, item.Name(), owner)
+		if k.owner != nil {
+			if owner, owned := k.owner.OwnerOf(item); owned {
+				return fmt.Errorf("%w: %s %q belongs to %q, remove it there first", k.owner.ErrOwned, k.kind, item.Name(), owner)
 			}
 		}
 	}
 	for _, item := range items {
 		k.byName[item.Name()] = item
-		if k.own != nil {
-			k.own.Attach(item)
+		if k.owner != nil {
+			k.owner.Attach(item)
 		}
 	}
 
@@ -248,8 +248,8 @@ func (k *Keyed[T]) Remove(names ...string) {
 			continue
 		}
 		delete(k.byName, name)
-		if k.own != nil {
-			k.own.Detach(item)
+		if k.owner != nil {
+			k.owner.Detach(item)
 		}
 	}
 	k.ordered = slices.DeleteFunc(slices.Clone(k.ordered), func(item T) bool {
