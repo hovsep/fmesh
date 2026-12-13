@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hovsep/fmesh/internal/collection"
 	"slices"
 
+	"github.com/hovsep/fmesh/internal/collection"
 	"github.com/hovsep/fmesh/meta"
 	"github.com/hovsep/fmesh/signal"
 )
