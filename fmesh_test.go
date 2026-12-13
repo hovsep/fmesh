@@ -1014,7 +1014,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1))
 				return fm
 			},
-			wantErr: "pipe c1.out -> orphan leads to a port that belongs to no component",
+			wantErr: "pipe c1.out -> orphan: the destination belongs to no component",
 		},
 		{
 			name: "pipe leads to absent component",
@@ -1035,7 +1035,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1)) // Only add c1, not c2
 				return fm
 			},
-			wantErr: "pipe c1.out -> c2.in leads to a component that is not in this mesh",
+			wantErr: "pipe c1.out -> c2.in: the destination is on a component that is not in this mesh",
 		},
 		{
 			name: "pipe leads to a same-named component of another mesh",
@@ -1057,7 +1057,56 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1, local))
 				return fm
 			},
-			wantErr: "pipe c1.out -> c2.in leads to a component that is not in this mesh",
+			wantErr: "pipe c1.out -> c2.in: the destination is on a component that is not in this mesh",
+		},
+		{
+			name: "pipe comes from a component of another mesh",
+			getFM: func() *FMesh {
+				fm := mustNewFMesh("fm")
+				foreign := mustNewComponent("src",
+					component.WithOutputs("out"),
+					component.WithActivationFunc(noOpActivationFunc))
+				require.NoError(t, mustNewFMesh("other").AddComponents(foreign))
+				c1 := mustNewComponent("c1",
+					component.WithInputs("in"),
+					component.WithActivationFunc(noOpActivationFunc))
+				require.NoError(t, foreign.OutputByName("out").PipeTo(c1.InputByName("in")))
+				require.NoError(t, fm.AddComponents(c1))
+				return fm
+			},
+			wantErr: "pipe src.out -> c1.in: the source is on a component that is not in this mesh",
+		},
+		{
+			name: "pipe comes from a free port",
+			getFM: func() *FMesh {
+				fm := mustNewFMesh("fm")
+				free, err := port.NewOutput("free")
+				require.NoError(t, err)
+				c1 := mustNewComponent("c1",
+					component.WithInputs("in"),
+					component.WithActivationFunc(noOpActivationFunc))
+				require.NoError(t, free.PipeTo(c1.InputByName("in")))
+				require.NoError(t, fm.AddComponents(c1))
+				return fm
+			},
+			wantErr: "pipe free -> c1.in: the source belongs to no component",
+		},
+		{
+			name: "pipe into a port removed from its component",
+			getFM: func() *FMesh {
+				fm := mustNewFMesh("fm")
+				c1 := mustNewComponent("c1",
+					component.WithOutputs("out"),
+					component.WithActivationFunc(noOpActivationFunc))
+				c2 := mustNewComponent("c2",
+					component.WithInputs("in"),
+					component.WithActivationFunc(noOpActivationFunc))
+				require.NoError(t, c1.OutputByName("out").PipeTo(c2.InputByName("in")))
+				require.NoError(t, c2.Inputs().Remove("in"))
+				require.NoError(t, fm.AddComponents(c1, c2))
+				return fm
+			},
+			wantErr: "pipe c1.out -> in: the destination belongs to no component",
 		},
 	}
 
@@ -1202,7 +1251,7 @@ func TestFMesh_Run_ValidatesOnEveryRun(t *testing.T) {
 	require.NoError(t, c1.InputByName("in").PutSignals(signal.New("go")))
 	_, err = fm.Run(context.Background())
 	require.Error(t, err)
-	require.ErrorContains(t, err, "leads to a component that is not in this mesh")
+	require.ErrorContains(t, err, "the destination is on a component that is not in this mesh")
 }
 
 func TestFMesh_AddComponents_LoggerInheritance(t *testing.T) {

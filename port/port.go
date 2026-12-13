@@ -36,7 +36,9 @@ type Port struct {
 	description string
 	meta        *meta.Meta
 	signals     *signal.Group
-	pipes       *Group // Outbound pipes
+	// pipes holds the ports at the other end of this port's pipes: destinations
+	// for an output, sources for an input. PipeTo keeps both ends in step.
+	pipes *Group
 	hooks       *Hooks
 	// owner is the component side (inputs or outputs) that holds this port, set
 	// and cleared by that collection's Add and Remove. Nil for a free port. An
@@ -125,7 +127,9 @@ func (p *Port) Meta() *meta.Meta {
 	return p.meta
 }
 
-// Pipes returns outbound pipes. Input ports always return an empty group.
+// Pipes returns the ports at the other end of this port's pipes: the
+// destinations of an output port, the sources of an input port. A port piped
+// twice to the same destination appears twice, on both ends.
 func (p *Port) Pipes() *Group {
 	p.mustExist()
 	return p.pipes
@@ -323,11 +327,13 @@ func (p *Port) PipeTo(destPorts ...*Port) error {
 		}
 	}
 	for _, destPort := range destPorts {
-		index := p.pipes.Len()
+		index, destIndex := p.pipes.Len(), destPort.pipes.Len()
 		p.pipes.add(destPort)
+		destPort.pipes.add(p)
 
 		if err := p.triggerPipeHooks(destPort); err != nil {
 			p.pipes.setPorts(slices.Delete(p.pipes.raw(), index, index+1))
+			destPort.pipes.setPorts(slices.Delete(destPort.pipes.raw(), destIndex, destIndex+1))
 			return err
 		}
 	}
