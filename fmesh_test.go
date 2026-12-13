@@ -1014,7 +1014,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1))
 				return fm
 			},
-			wantErr: "pipe c1.out -> orphan: the destination belongs to no component",
+			wantErr: "pipe c1.out -> orphan: orphan is not a port of this mesh",
 		},
 		{
 			name: "pipe leads to absent component",
@@ -1035,7 +1035,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1)) // Only add c1, not c2
 				return fm
 			},
-			wantErr: "pipe c1.out -> c2.in: the destination is on a component that is not in this mesh",
+			wantErr: "pipe c1.out -> c2.in: c2.in is not a port of this mesh",
 		},
 		{
 			name: "pipe leads to a same-named component of another mesh",
@@ -1057,7 +1057,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1, local))
 				return fm
 			},
-			wantErr: "pipe c1.out -> c2.in: the destination is on a component that is not in this mesh",
+			wantErr: "pipe c1.out -> c2.in: c2.in is not a port of this mesh",
 		},
 		{
 			name: "pipe comes from a component of another mesh",
@@ -1074,7 +1074,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1))
 				return fm
 			},
-			wantErr: "pipe src.out -> c1.in: the source is on a component that is not in this mesh",
+			wantErr: "pipe src.out -> c1.in: src.out is not a port of this mesh",
 		},
 		{
 			name: "pipe comes from a free port",
@@ -1089,7 +1089,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1))
 				return fm
 			},
-			wantErr: "pipe free -> c1.in: the source belongs to no component",
+			wantErr: "pipe free -> c1.in: free is not a port of this mesh",
 		},
 		{
 			name: "pipe into a port removed from its component",
@@ -1106,7 +1106,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1, c2))
 				return fm
 			},
-			wantErr: "pipe c1.out -> in: the destination belongs to no component",
+			wantErr: "pipe c1.out -> in: in is not a port of this mesh",
 		},
 	}
 
@@ -1251,7 +1251,7 @@ func TestFMesh_Run_ValidatesOnEveryRun(t *testing.T) {
 	require.NoError(t, c1.InputByName("in").PutSignals(signal.New("go")))
 	_, err = fm.Run(context.Background())
 	require.Error(t, err)
-	require.ErrorContains(t, err, "the destination is on a component that is not in this mesh")
+	require.ErrorContains(t, err, "is not a port of this mesh")
 }
 
 func TestFMesh_AddComponents_LoggerInheritance(t *testing.T) {
