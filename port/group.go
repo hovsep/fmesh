@@ -11,8 +11,10 @@ import (
 // reassigned from outside; only the base's exported read methods promote.
 type portSlice = collection.Slice[*Port]
 
-// Group represents a list of ports.
-// It can carry multiple ports with the same name and has no lookup methods.
+// Group is a read-only list of ports: a port's pipes, or a selection of a
+// collection (ByNames, Filter). It can carry the same port more than once (a
+// pair piped twice), has no lookup by name, and never changes which component a
+// port belongs to.
 type Group struct {
 	portSlice
 	meta *meta.Meta
@@ -80,4 +82,15 @@ func (g *Group) Filter(predicate Predicate) *Group {
 		}
 	}
 	return filtered
+}
+
+// AllHaveSignals reports whether every port in the group has signals. True for
+// an empty group.
+func (g *Group) AllHaveSignals() bool {
+	return g.Every(func(p *Port) bool { return p.HasSignals() })
+}
+
+// AnyHasSignals reports whether at least one port in the group has signals.
+func (g *Group) AnyHasSignals() bool {
+	return g.Any(func(p *Port) bool { return p.HasSignals() })
 }

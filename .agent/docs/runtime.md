@@ -18,8 +18,8 @@ component collection is built with `fm.running.Load` as its `locked` func, each 
 own `structureLocked` (owner collection locked?) to its two port collections, and a port asks its
 owner. So adding or removing components or ports, attaching ports and `PipeTo` (either end) fail
 with `ErrStructureLocked` and change nothing, from activations, every mesh hook and other
-goroutines alike. Per mesh: a mesh built and run inside an activation is not locked. Views
-(`NewCollection`, `Filter`, `ByNames`) are never locked. It is a guard, not synchronization: a
+goroutines alike. Per mesh: a mesh built and run inside an activation is not locked. Selections
+(`Filter`, `ByNames`) are read-only groups, so there is nothing to lock. It is a guard, not synchronization: a
 change racing the very start of `Run` from another goroutine is still unsupported.
 
 Steps:

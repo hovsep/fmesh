@@ -154,7 +154,7 @@ func TestKeyed_Add(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			k := NewKeyed[named]("widget")
+			k := newWidgets()
 			require.NoError(t, k.Add(tt.existing...))
 			err := k.Add(tt.add...)
 			if tt.wantErr != "" {
@@ -169,7 +169,7 @@ func TestKeyed_Add(t *testing.T) {
 }
 
 func TestKeyed_Lookups(t *testing.T) {
-	k := NewKeyed[named]("widget")
+	k := newWidgets()
 	require.NoError(t, k.Add("b", "a"))
 
 	assert.Equal(t, named("a"), k.ByName("a"))
@@ -180,7 +180,7 @@ func TestKeyed_Lookups(t *testing.T) {
 }
 
 func TestKeyed_AllIsIndependent(t *testing.T) {
-	k := NewKeyed[named]("widget")
+	k := newWidgets()
 	require.NoError(t, k.Add("a"))
 	slices.Collect(k.All())[0] = "z"
 	assert.Equal(t, named("a"), k.ByName("a"))
@@ -188,7 +188,7 @@ func TestKeyed_AllIsIndependent(t *testing.T) {
 }
 
 func TestKeyed_Remove(t *testing.T) {
-	k := NewKeyed[named]("widget")
+	k := newWidgets()
 	require.NoError(t, k.Add("a", "b", "c"))
 
 	require.NoError(t, k.Remove("b", "missing"))
@@ -196,7 +196,7 @@ func TestKeyed_Remove(t *testing.T) {
 }
 
 func TestKeyed_Traversal(t *testing.T) {
-	k := NewKeyed[named]("widget")
+	k := newWidgets()
 	require.NoError(t, k.Add("c", "a", "b"))
 
 	var visited []named
@@ -223,18 +223,27 @@ func TestKeyed_Traversal(t *testing.T) {
 func TestKeyed_Predicates(t *testing.T) {
 	isA := func(n named) bool { return n == "a" }
 
-	empty := NewKeyed[named]("widget")
+	empty := newWidgets()
 	assert.True(t, empty.Every(isA), "vacuous truth on empty")
 	assert.False(t, empty.Any(isA))
 	assert.Equal(t, named(""), empty.Find(isA))
 	assert.Equal(t, named(""), empty.First())
 
-	k := NewKeyed[named]("widget")
+	k := newWidgets()
 	require.NoError(t, k.Add("a", "b"))
 	assert.True(t, k.Any(isA))
 	assert.False(t, k.Every(isA))
 	assert.Equal(t, 1, k.Count(isA))
 	assert.Equal(t, named("a"), k.Find(isA))
+}
+
+// newWidgets returns a collection of items that carry no owner link.
+func newWidgets() *Keyed[named] {
+	return NewKeyed[named]("widget", Ownership[named]{
+		OwnerOf: func(named) (string, bool) { return "", false },
+		Attach:  func(named) {},
+		Detach:  func(named) {},
+	})
 }
 
 // child is an item with an owner link, as ports and components have.
@@ -249,7 +258,7 @@ var errOwned = errors.New("owned")
 
 func newOwning(owner string) *Keyed[*child] {
 	var k *Keyed[*child]
-	k = NewOwningKeyed[*child]("child", Ownership[*child]{
+	k = NewKeyed[*child]("child", Ownership[*child]{
 		Name: owner,
 		OwnerOf: func(c *child) (string, bool) {
 			if c.owner == nil {
@@ -271,7 +280,6 @@ func TestKeyed_Ownership(t *testing.T) {
 		require.NoError(t, k.Add(a, b))
 		assert.Same(t, k, a.owner)
 		assert.Same(t, k, b.owner)
-		assert.True(t, IsOwning(k))
 		assert.Equal(t, "p", OwnerName(k))
 
 		require.NoError(t, k.Remove("a", "missing"))
@@ -291,18 +299,5 @@ func TestKeyed_Ownership(t *testing.T) {
 		assert.Equal(t, 0, second.Len())
 		assert.Nil(t, free.owner, "a failed Add must attach nothing")
 		assert.Same(t, first, taken.owner)
-	})
-
-	t.Run("a view leaves owners alone", func(t *testing.T) {
-		k := newOwning("p")
-		a := &child{name: "a"}
-		require.NoError(t, k.Add(a))
-
-		view := NewKeyed[*child]("child")
-		require.NoError(t, view.Add(a))
-		require.NoError(t, view.Remove("a"))
-		assert.Same(t, k, a.owner)
-		assert.False(t, IsOwning(view))
-		assert.Empty(t, OwnerName(view))
 	})
 }

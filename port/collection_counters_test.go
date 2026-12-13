@@ -37,7 +37,7 @@ func counted(c *Collection) walked {
 // owningInputs builds an owning collection the way a component does.
 func owningInputs(t *testing.T, names ...string) *Collection {
 	t.Helper()
-	c := NewOwningCollection("c", nil)
+	c := NewCollection("c", nil)
 	for _, name := range names {
 		p, err := NewInput(name)
 		require.NoError(t, err)
@@ -139,7 +139,7 @@ func TestCollection_CountersFollowEveryMutation(t *testing.T) {
 
 func TestCollection_CounterOwnership(t *testing.T) {
 	t.Run("ports holding signals are counted from attachment", func(t *testing.T) {
-		c := NewOwningCollection("c", nil)
+		c := NewCollection("c", nil)
 		p, err := NewInput("a")
 		require.NoError(t, err)
 		require.NoError(t, p.PutPayloads(1, 2))
@@ -194,7 +194,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 		assert.Equal(t, 1, c.SignalsCount(), "a removed port must not report to its old collection")
 	})
 
-	t.Run("views compute by walking and leave the owner alone", func(t *testing.T) {
+	t.Run("selections are groups that leave the owner alone", func(t *testing.T) {
 		c := owningInputs(t, "a", "b", "c")
 		require.NoError(t, c.ByName("a").PutPayloads(1))
 
@@ -202,14 +202,13 @@ func TestCollection_CounterOwnership(t *testing.T) {
 		filtered := c.Filter(func(p *Port) bool { return p.Name() != "a" })
 		require.NoError(t, c.ByName("b").PutPayloads(2, 3))
 
-		assert.False(t, byNames.counting)
-		assert.False(t, filtered.counting)
-		assert.Equal(t, walked{any: true, all: true, count: 3}, counted(byNames))
-		assert.Equal(t, walked{any: true, count: 2}, counted(filtered))
+		assert.True(t, byNames.AnyHasSignals())
+		assert.True(t, byNames.AllHaveSignals())
+		assert.True(t, filtered.AnyHasSignals())
+		assert.False(t, filtered.AllHaveSignals())
 		assert.Equal(t, walked{any: true, count: 3}, counted(c))
-		assert.Equal(t, walked{count: 0}, counted(c.ByNames("c", "typo")))
-		require.NoError(t, byNames.Remove("a"))
-		assert.Equal(t, "c", c.ByName("a").ComponentName(), "a view must not detach the port")
+		assert.False(t, c.ByNames("c", "typo").AnyHasSignals())
+		assert.Equal(t, "c", byNames.First().ComponentName(), "a selection must not detach the port")
 	})
 
 	t.Run("a port held by one component is refused by another", func(t *testing.T) {
@@ -217,7 +216,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 		shared := first.ByName("a")
 		require.NoError(t, shared.PutPayloads(1))
 
-		second := NewOwningCollection("second", nil)
+		second := NewCollection("second", nil)
 		err := second.Add(shared)
 		require.ErrorIs(t, err, ErrAlreadyAttached)
 		require.ErrorContains(t, err, `port "a" belongs to "c"`)
@@ -237,7 +236,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	// Activations write their outputs concurrently and nothing polls them per
 	// cycle, so outputs are never counted, and one among inputs turns counting off.
 	t.Run("output ports are walked", func(t *testing.T) {
-		outputs := NewOwningCollection("c", nil)
+		outputs := NewCollection("c", nil)
 		out, err := NewOutput("out")
 		require.NoError(t, err)
 		require.NoError(t, outputs.Add(out))
@@ -309,7 +308,7 @@ func newCounterFuzzState(t *testing.T) *counterFuzzState {
 	out, err := NewOutput("out")
 	require.NoError(t, err)
 	require.NoError(t, out.PipeTo(c.ByName("a"), c.ByName("d")))
-	return &counterFuzzState{c: c, other: NewOwningCollection("other", nil), out: out}
+	return &counterFuzzState{c: c, other: NewCollection("other", nil), out: out}
 }
 
 // put reports any error other than the rejection by port "d".

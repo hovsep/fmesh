@@ -116,7 +116,7 @@ func AppendItems[T any](s *Slice[T], items ...T) {
 	s.items = append(s.items, items...)
 }
 
-// ErrLocked is returned when an owning collection is changed while its owner's
+// ErrLocked is returned when a collection is changed while its owner's
 // mesh runs. The fmesh package exports it as ErrStructureLocked.
 var ErrLocked = errors.New("mesh structure is locked while the mesh runs")
 
@@ -128,21 +128,21 @@ type Named interface {
 // Keyed is a name-indexed collection with deterministic name-ordered
 // traversal. It cannot carry two items with the same name.
 //
-// A Keyed built by NewOwningKeyed owns its items: each item points back at the
-// one owning collection that holds it, Add sets that link and Remove clears it.
-// That is the only link from a child to its container anywhere in fmesh.
+// A Keyed owns its items: each item points back at the one collection that
+// holds it, Add sets that link and Remove clears it. That is the only link from
+// a child to its container anywhere in fmesh. A selection of items (Filter,
+// ByNames) is a Slice, never a Keyed, so it cannot take an item from its owner.
 type Keyed[T Named] struct {
 	byName map[string]T
 	// ordered holds the same items sorted by name, for traversal. It is rebuilt
 	// on membership change, never lazily: reads come from activation goroutines.
 	ordered []T
 	// kind is the element noun used in error messages, e.g. "port".
-	kind string
-	// owner is nil for a collection that does not own its items (a view).
-	owner *Ownership[T]
+	kind  string
+	owner Ownership[T]
 }
 
-// Ownership is how an owning Keyed reaches the link on its items. The item
+// Ownership is how a Keyed reaches the link on its items. The item
 // types keep that link unexported in their own package, so the package hands
 // the collection closures instead of exposing a setter.
 type Ownership[T any] struct {
@@ -160,41 +160,26 @@ type Ownership[T any] struct {
 	Locked func() bool
 }
 
-// NewKeyed creates an empty collection whose error messages call elements kind.
-// It does not own its items: adding an item to it leaves the item's owner alone.
-func NewKeyed[T Named](kind string) *Keyed[T] {
+// NewKeyed creates an empty collection that owns its items on behalf of owner
+// (see Keyed). Its error messages call elements kind.
+func NewKeyed[T Named](kind string, owner Ownership[T]) *Keyed[T] {
 	return &Keyed[T]{
 		byName: make(map[string]T),
 		kind:   kind,
+		owner:  owner,
 	}
-}
-
-// NewOwningKeyed creates an empty collection that owns its items (see Keyed).
-func NewOwningKeyed[T Named](kind string, owner Ownership[T]) *Keyed[T] {
-	k := NewKeyed[T](kind)
-	k.owner = &owner
-	return k
-}
-
-// IsOwning reports whether the collection owns its items. It is a function, not a
-// method, so it does not promote onto the public collections that embed Keyed.
-func IsOwning[T Named](k *Keyed[T]) bool {
-	return k.owner != nil
 }
 
 // IsLocked reports whether the collection cannot change now, because the mesh it
-// belongs to is running. A collection that owns nothing is never locked. A
-// function for the same reason as Owning.
+// belongs to is running. It is a function, not a method, so it does not promote
+// onto the public collections that embed Keyed.
 func IsLocked[T Named](k *Keyed[T]) bool {
-	return k.owner != nil && k.owner.Locked != nil && k.owner.Locked()
+	return k.owner.Locked != nil && k.owner.Locked()
 }
 
-// OwnerName returns the name of the collection's owner, or "" for a
-// collection that owns nothing. A function for the same reason as IsOwning.
+// OwnerName returns the name of the collection's owner. A function for the
+// same reason as IsLocked.
 func OwnerName[T Named](k *Keyed[T]) string {
-	if k.owner == nil {
-		return ""
-	}
 	return k.owner.Name
 }
 
@@ -208,8 +193,8 @@ func (k *Keyed[T]) ByName(name string) T {
 }
 
 // Add adds items and returns an error on a name conflict, with the collection
-// or within items, or, for an owning collection, on an item that already has an
-// owner or while the collection is locked. On error nothing is added.
+// or within items, on an item that already has an owner, or while the
+// collection is locked. On error nothing is added.
 //
 // The new items are merged into the sorted list in one pass, so adding n items
 // at once costs O(n log n), not a re-sort per item. The list is replaced, never
@@ -226,17 +211,13 @@ func (k *Keyed[T]) Add(items ...T) error {
 			return fmt.Errorf("%s %q already exists", k.kind, item.Name())
 		}
 		seen[item.Name()] = struct{}{}
-		if k.owner != nil {
-			if owner, owned := k.owner.OwnerOf(item); owned {
-				return fmt.Errorf("%w: %s %q belongs to %q, remove it there first", k.owner.ErrOwned, k.kind, item.Name(), owner)
-			}
+		if owner, owned := k.owner.OwnerOf(item); owned {
+			return fmt.Errorf("%w: %s %q belongs to %q, remove it there first", k.owner.ErrOwned, k.kind, item.Name(), owner)
 		}
 	}
 	for _, item := range items {
 		k.byName[item.Name()] = item
-		if k.owner != nil {
-			k.owner.Attach(item)
-		}
+		k.owner.Attach(item)
 	}
 
 	added := slices.SortedFunc(slices.Values(items), byName[T])
@@ -257,9 +238,9 @@ func (k *Keyed[T]) Add(items ...T) error {
 	return nil
 }
 
-// Remove deletes items by name. Names that match nothing are ignored. An owning
-// collection detaches the items it removes, and fails with ErrLocked, removing
-// nothing, while it is locked.
+// Remove deletes items by name and detaches them. Names that match nothing are
+// ignored. While the collection is locked it fails with ErrLocked and removes
+// nothing.
 func (k *Keyed[T]) Remove(names ...string) error {
 	if len(names) > 0 && IsLocked(k) {
 		return fmt.Errorf("%w: cannot remove %s %q from %q", ErrLocked, k.kind, names[0], k.owner.Name)
@@ -270,9 +251,7 @@ func (k *Keyed[T]) Remove(names ...string) error {
 			continue
 		}
 		delete(k.byName, name)
-		if k.owner != nil {
-			k.owner.Detach(item)
-		}
+		k.owner.Detach(item)
 	}
 	k.ordered = slices.DeleteFunc(slices.Clone(k.ordered), func(item T) bool {
 		_, kept := k.byName[item.Name()]

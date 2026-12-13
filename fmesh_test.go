@@ -1292,16 +1292,17 @@ func TestFMesh_AddComponents_RejectsAComponentOfAnotherMesh(t *testing.T) {
 	assert.Equal(t, "first", c.MeshName())
 }
 
-func TestFMesh_Components_ViewsDoNotChangeTheMesh(t *testing.T) {
+func TestFMesh_Components_FilterDoesNotChangeTheMesh(t *testing.T) {
 	c := mustNewComponent("c", component.WithActivationFunc(noOpActivationFunc))
 	fm := mustNewFMesh("m")
 	require.NoError(t, fm.AddComponents(c))
 
-	view := fm.Components().Filter(func(*component.Component) bool { return true })
-	require.NoError(t, view.Remove("c"))
-	assert.Equal(t, "m", c.MeshName(), "a view must not detach the component")
+	selected := fm.Components().Filter(func(*component.Component) bool { return true })
+	assert.Equal(t, 1, selected.Len())
+	assert.Equal(t, "m", c.MeshName(), "a selection must not detach the component")
 
 	require.NoError(t, fm.Components().Remove("c"))
+	assert.Equal(t, 1, selected.Len(), "a selection is a snapshot")
 	assert.Empty(t, c.MeshName(), "removing from the mesh detaches the component")
 	require.NoError(t, mustNewFMesh("other").AddComponents(c))
 }

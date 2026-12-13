@@ -11,8 +11,8 @@ import (
 
 func TestCollection_RemoveRefusesAPipeToARunningMesh(t *testing.T) {
 	running := false
-	ups := NewOwningCollection("up", nil)
-	downs := NewOwningCollection("down", func() bool { return running })
+	ups := NewCollection("up", nil)
+	downs := NewCollection("down", func() bool { return running })
 	out, in := mustOutputPort(t, "out"), mustInputPort(t, "in")
 	require.NoError(t, ups.Add(out))
 	require.NoError(t, downs.Add(in))

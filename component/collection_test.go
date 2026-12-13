@@ -10,7 +10,7 @@ import (
 
 // newCol is a test helper to build a collection from names, panicking on error.
 func newCol(names ...string) *Collection {
-	col := NewCollection()
+	col := NewCollection("c", nil)
 	for _, name := range names {
 		c, err := New(name)
 		if err != nil {
@@ -69,7 +69,7 @@ func TestCollection_Add(t *testing.T) {
 	}{
 		{
 			name:       "adding to empty collection",
-			collection: NewCollection(),
+			collection: NewCollection("c", nil),
 			toAdd:      []string{"c1", "c2"},
 			assertions: func(t *testing.T, collection *Collection, addErr error) {
 				require.NoError(t, addErr)
@@ -127,7 +127,7 @@ func TestCollection_Filter(t *testing.T) {
 	}{
 		{
 			name:       "empty collection",
-			collection: NewCollection(),
+			collection: NewCollection("c", nil),
 			predicate:  func(c *Component) bool { return true },
 			want:       0,
 		},

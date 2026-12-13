@@ -138,19 +138,20 @@ nothing per instance and render normally in godoc. Two limits:
     flush, per cycle.
   - `PipeTo` is output→input only, validates direction at call time, and returns `error`. Both ends
     record the pipe: `Pipes()` is the destinations of an output and the sources of an input.
-  - **Ownership is the only child→container link.** A component's two sides are owning port
-    collections (`port.NewOwningCollection`) and a mesh's components an owning component collection
-    (`component.NewOwningCollection`), both built on `internal/collection.NewOwningKeyed`: `Add`
+  - **Ownership is the only child→container link.** A component's two sides are port collections
+    (`port.NewCollection`) and a mesh's components a component collection
+    (`component.NewCollection`), both built on `internal/collection.NewKeyed`. Every collection
+    owns its items; there are no views: `Add`
     sets the child's unexported `owner`, `Remove` clears it, and a child that already has an owner
     is refused (`port.ErrAlreadyAttached`, `component.ErrAlreadyInMesh`). A child reaches its
-    container's name through it: `Port.ComponentName()`, `Component.MeshName()`. Views
-    (`NewCollection`, `ByNames`, `Filter`) never touch `owner`. No other up-pointers, no parent
+    container's name through it: `Port.ComponentName()`, `Component.MeshName()`. Selections
+    (`ByNames`, `Filter`) are read-only groups (`port.Group`, `component.Group`) and never touch
+    `owner`. No other up-pointers, no parent
     interfaces, no exported setters.
   - A component's input collection keeps signal counters (its owned input ports report to it;
     `Port.setSignals`, the only writer of a port's group, updates them atomically), so
     `AnyHasSignals`/`AllHaveSignals`/`SignalsCount` are O(1) there: the run loop asks them of every
-    component in every cycle. Outputs, views (`ByNames`, `Filter`) and hand-built collections
-    compute by iteration. Two activations racing to write one port
+    component in every cycle. Outputs and selections (`ByNames`, `Filter`) compute by iteration. Two activations racing to write one port
     were always a data race (lost signals); with counters they also leave readiness wrong for good
     (a component that looks ready with empty inputs), so one port has one writer per cycle.
   - `wiring.go` holds all piping: `PipeTo`, `Unpipe`, `UnpipeAll`, their hooks and validation,
