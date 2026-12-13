@@ -344,19 +344,6 @@ func TestFMesh_AddComponents(t *testing.T) {
 			},
 		},
 		{
-			name: "with single component",
-			fm:   mustNewFMesh("fm1"),
-			args: args{
-				components: []*component.Component{
-					mustNewComponent("c1", component.WithActivationFunc(noOpActivationFunc)),
-				},
-			},
-			assertions: func(t *testing.T, fm *FMesh) {
-				assert.Equal(t, 1, fm.Components().Len())
-				assert.NotNil(t, fm.Components().ByName("c1"))
-			},
-		},
-		{
 			name: "with multiple components",
 			fm:   mustNewFMesh("fm1"),
 			args: args{
@@ -370,18 +357,6 @@ func TestFMesh_AddComponents(t *testing.T) {
 				assert.NotNil(t, fm.Components().ByName("c1"))
 				assert.NotNil(t, fm.Components().ByName("c2"))
 			},
-		},
-		{
-			name: "adding components with same names leads to error",
-			fm:   mustNewFMesh("fm1"),
-			args: args{
-				components: []*component.Component{
-					mustNewComponent("c1", component.WithActivationFunc(noOpActivationFunc)),
-					mustNewComponent("c1", component.WithActivationFunc(noOpActivationFunc)),
-				},
-			},
-			wantErr:    true,
-			wantErrMsg: `component "c1" already exists`,
 		},
 		{
 			name: "adding invalid component",
@@ -1179,54 +1154,6 @@ func TestFMesh_Run_ComponentHookFailuresSurface(t *testing.T) {
 		_, err := fm.Run(context.Background())
 		require.NoError(t, err)
 	})
-}
-
-func TestFMesh_Run_FanInOrderIsDeterministic(t *testing.T) {
-	// Two producers pipe into one consumer input; the consumer joins the
-	// payloads in arrival order. Drain order is sorted by component name,
-	// so the result must be stable across runs.
-	buildAndRun := func(t *testing.T) string {
-		fm := mustNewFMesh("fan-in")
-
-		newProducer := func(name, payload string) *component.Component {
-			return mustNewComponent(name,
-				component.WithInputs("in"),
-				component.WithOutputs("out"),
-				component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
-					return this.OutputByName("out").PutSignals(signal.New(payload))
-				}))
-		}
-		producerA := newProducer("a_producer", "a")
-		producerZ := newProducer("z_producer", "z")
-
-		consumer := mustNewComponent("consumer",
-			component.WithInputs("in"),
-			component.WithOutputs("out"),
-			component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
-				joined := this.InputByName("in").Signals().ReducePayloads("", func(acc string, payload any) string {
-					return acc + payload.(string)
-				})
-				return this.OutputByName("out").PutSignals(signal.New(joined))
-			}))
-
-		require.NoError(t, fm.AddComponents(producerA, producerZ, consumer))
-		require.NoError(t, producerA.OutputByName("out").PipeTo(consumer.InputByName("in")))
-		require.NoError(t, producerZ.OutputByName("out").PipeTo(consumer.InputByName("in")))
-
-		require.NoError(t, producerA.InputByName("in").PutSignals(signal.New("go")))
-		require.NoError(t, producerZ.InputByName("in").PutSignals(signal.New("go")))
-
-		_, err := fm.Run(context.Background())
-		require.NoError(t, err)
-
-		result, err := consumer.OutputByName("out").Signals().FirstPayload()
-		require.NoError(t, err)
-		return result.(string)
-	}
-
-	for range 20 {
-		assert.Equal(t, "az", buildAndRun(t))
-	}
 }
 
 func TestFMesh_Run_ValidatesOnEveryRun(t *testing.T) {

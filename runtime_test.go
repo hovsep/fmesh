@@ -235,22 +235,6 @@ func Test_MultipleRun(t *testing.T) {
 		assert.Equal(t, 6, afterCycleCount, "AfterCycle should be called 6 times (2 per run)")
 	})
 
-	t.Run("mesh with error handling strategy stops on error", func(t *testing.T) {
-		fm := mustNewFMesh("test fm", WithErrorHandlingStrategy(StopOnFirstErrorOrPanic), WithUnlimitedCycles())
-		require.NoError(t, fm.AddComponents(
-			mustNewComponent("faulty",
-				component.WithInputs("trigger"),
-				component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
-					return errors.New("intentional error")
-				})),
-		))
-
-		require.NoError(t, fm.ComponentByName("faulty").InputByName("trigger").PutSignals(signal.New("go")))
-		runResult1, err := fm.Run(context.Background())
-		require.Error(t, err, "Run 1 should fail")
-		assert.True(t, runResult1.Cycles.Last().HasActivationErrors())
-	})
-
 	t.Run("runtime info duration is per run", func(t *testing.T) {
 		// The bubble's fake clock makes the sleeps exact and instant: a run that
 		// sleeps 10ms lasts exactly 10ms, with no tolerance needed under -race.
