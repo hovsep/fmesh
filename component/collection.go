@@ -33,7 +33,7 @@ func NewCollection() *Collection {
 func NewOwningCollection(owner string) *Collection {
 	c := &Collection{meta: meta.New()}
 	c.keyedComponents = collection.NewOwningKeyed[*Component]("component", collection.Ownership[*Component]{
-		Owner: owner,
+		Name: owner,
 		OwnerOf: func(comp *Component) (string, bool) {
 			if comp.owner == nil {
 				return "", false
