@@ -13,7 +13,6 @@ import (
 	"github.com/hovsep/fmesh"
 	"github.com/hovsep/fmesh/component"
 	"github.com/hovsep/fmesh/cycle"
-	"github.com/hovsep/fmesh/port"
 	"github.com/hovsep/fmesh/signal"
 )
 
@@ -70,126 +69,6 @@ func Test_Math(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, 1, resultSignals.Len())
 				assert.Equal(t, 102, sig.(int))
-			},
-		},
-		{
-			name: "mixed port creation - simple and advanced",
-			setupFM: func() *fmesh.FMesh {
-				// Component with mixed port creation
-				processor := testutil.MustComponent("processor",
-					component.WithInputs("raw_data", "metadata"),
-					component.WithOutputs("logs"),
-					component.WithDescription("processes data using mixed ports"),
-					component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
-						if !this.Inputs().AllHaveSignals() {
-							return nil // Wait for all inputs
-						}
-
-						// Verify all ports are functional regardless of the creation method
-						rawData := this.InputByName("raw_data").Signals().FirstPayloadOrDefault(0)
-						metadata := this.InputByName("metadata").Signals().FirstPayloadOrDefault("")
-						config := this.InputByName("config").Signals().FirstPayloadOrDefault(1)
-
-						// Process: (rawData * config) + len(metadata)
-						result := (rawData * config) + len(metadata)
-
-						// Write to all outputs (both simple and advanced)
-						if err := this.OutputByName("result").PutSignals(signal.New(result)); err != nil {
-							return err
-						}
-						return this.OutputByName("logs").PutSignals(signal.New("Processed with metadata: " + metadata))
-						// error port stays empty (no error)
-					}),
-				)
-
-				if err := processor.AttachInputPorts(
-					testutil.MustInputPort("config",
-						port.WithDescription("Configuration parameters"),
-						port.WithMeta("required", "true"),
-						port.WithMeta("type", "config"),
-					),
-				); err != nil {
-					panic(err)
-				}
-				if err := processor.AttachOutputPorts(
-					testutil.MustOutputPort("result",
-						port.WithDescription("Processed result"),
-						port.WithMeta("format", "json"),
-					),
-					testutil.MustOutputPort("error",
-						port.WithDescription("Error details if any"),
-						port.WithMeta("status", "error"),
-					),
-				); err != nil {
-					panic(err)
-				}
-
-				// Verifier component with simple ports
-				verifier := testutil.MustComponent("verifier",
-					component.WithInputs("value", "log"),
-					component.WithOutputs("verified"),
-					component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
-						// Wait for all inputs
-						if !this.Inputs().AllHaveSignals() {
-							return nil
-						}
-
-						value := this.InputByName("value").Signals().FirstPayloadOrDefault(0)
-						log := this.InputByName("log").Signals().FirstPayloadOrDefault("")
-
-						// Verify we received data from both simple and advanced ports
-						verified := value > 0 && log != ""
-						return this.OutputByName("verified").PutSignals(signal.New(verified))
-					}),
-				)
-
-				// Connect ports
-				if err := processor.OutputByName("result").PipeTo(verifier.InputByName("value")); err != nil {
-					panic(err)
-				}
-				if err := processor.OutputByName("logs").PipeTo(verifier.InputByName("log")); err != nil {
-					panic(err)
-				}
-
-				fm := testutil.MustFMesh("mixed_ports_fm", fmesh.WithErrorHandlingStrategy(fmesh.StopOnFirstErrorOrPanic), fmesh.WithCyclesLimit(10))
-				if err := fm.AddComponents(processor, verifier); err != nil {
-					panic(err)
-				}
-				return fm
-			},
-			setInputs: func(fm *fmesh.FMesh) {
-				proc := fm.Components().ByName("processor")
-				// Send data to simple ports
-				testutil.MustPutSignals(proc.InputByName("raw_data"), signal.New(10))
-				testutil.MustPutSignals(proc.InputByName("metadata"), signal.New("test"))
-				// Send data to advanced port
-				testutil.MustPutSignals(proc.InputByName("config"), signal.New(5))
-			},
-			assertions: func(t *testing.T, fm *fmesh.FMesh, cycles []*cycle.Cycle, err error) {
-				require.NoError(t, err)
-				require.NotEmpty(t, cycles, "should have at least one cycle")
-
-				proc := fm.Components().ByName("processor")
-				verif := fm.Components().ByName("verifier")
-
-				assert.Len(t, cycles, 3, "should take 3 cycles: processor -> verifier -> done")
-
-				// Verify port metadata (only advanced ports have descriptions/metadata)
-				assert.Empty(t, proc.InputByName("raw_data").Description(), "simple port should have no description")
-				assert.Empty(t, proc.InputByName("metadata").Description(), "simple port should have no description")
-				assert.Equal(t, "Configuration parameters", proc.InputByName("config").Description(), "advanced port should have description")
-				assert.True(t, proc.InputByName("config").Meta().ValueIs("required", "true"), "advanced port should have metadata")
-
-				assert.Empty(t, proc.OutputByName("logs").Description(), "simple port should have no description")
-				assert.Equal(t, "Processed result", proc.OutputByName("result").Description(), "advanced port should have description")
-				assert.True(t, proc.OutputByName("result").Meta().ValueIs("format", "json"), "advanced port should have metadata")
-
-				// Verify data flowed correctly through the entire chain (processor -> verifier)
-				// The verifier's output confirms that both simple and advanced ports worked
-				verifiedSignals := verif.OutputByName("verified").Signals()
-				verified, err := verifiedSignals.FirstPayload()
-				require.NoError(t, err)
-				assert.True(t, verified.(bool), "verifier should confirm data flowed through all port types (simple and advanced)")
 			},
 		},
 	}

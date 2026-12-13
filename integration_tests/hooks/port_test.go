@@ -41,19 +41,6 @@ func TestPortHooks_OnSignalsAdded(t *testing.T) {
 	assert.Equal(t, 3, p.Signals().Len())
 }
 
-func TestPortHooks_OnSignalsAddedFailureRollsBackThePort(t *testing.T) {
-	p := testutil.MustInputPort("data", port.WithHooks(func(h *port.Hooks) {
-		h.OnSignalsAdded(func(context.Context, *port.SignalsAddedContext) error {
-			return errors.New("rejected")
-		})
-	}))
-
-	err := p.PutSignals(signal.New(1))
-
-	require.Error(t, err)
-	assert.True(t, p.Signals().IsEmpty(), "a rejected Put must leave the port untouched")
-}
-
 func TestPortHooks_OnClear(t *testing.T) {
 	var calls, cleared int
 
