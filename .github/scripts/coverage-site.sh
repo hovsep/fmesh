@@ -86,7 +86,7 @@ td, th { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #ddd; 
 <a href="https://github.com/hovsep/fmesh/commit/${commit}"><code>${commit:0:12}</code></a>.</p>
 <p><a href="coverage.html">Annotated source</a> · <a href="coverage.out">raw profile</a> ·
 <a href="https://github.com/hovsep/fmesh">repository</a> ·
-<a href="https://hovsep.github.io/fmesh-hub/">fmesh-hub coverage</a></p>
+<a href="https://hovsep.github.io/fmesh/hub/">fmesh-hub coverage</a></p>
 <table>
 <thead><tr><th>Package</th><th>Coverage</th><th>Statements</th></tr></thead>
 <tbody>

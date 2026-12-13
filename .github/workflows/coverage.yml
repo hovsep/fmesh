@@ -4,11 +4,17 @@ name: Coverage
 # service: https://hovsep.github.io/fmesh/ (report) and
 # https://hovsep.github.io/fmesh/coverage.svg (README badge).
 #
+# fmesh-hub has no site of its own: its report is built here too and published
+# under https://hovsep.github.io/fmesh/hub/. A push to fmesh-hub cannot start
+# this workflow, so the schedule picks its changes up.
+#
 # One-time repository setting: Settings > Pages > Build and deployment >
 # Source: GitHub Actions.
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -38,6 +44,20 @@ jobs:
       # suites count. No -race here; the CI workflow already runs it.
       - name: Build the site
         run: make cover-site
+
+      - name: Checkout fmesh-hub
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-hub
+          path: fmesh-hub
+          persist-credentials: false
+
+      # Every hub module from its own go.mod, against the fmesh release it
+      # pins. GITHUB_SHA makes the report link to the hub commit, not this one.
+      - name: Build the fmesh-hub site
+        run: |
+          GITHUB_SHA=$(git -C fmesh-hub rev-parse HEAD) make -C fmesh-hub cover-site
+          mv fmesh-hub/_site _site/hub
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@v5
