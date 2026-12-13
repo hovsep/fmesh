@@ -1,6 +1,9 @@
 package component
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/hovsep/fmesh/internal/collection"
 	"github.com/hovsep/fmesh/meta"
 )
@@ -45,7 +48,7 @@ func NewOwningCollection(owner string, locked func() bool) *Collection {
 			return comp.owner.ownerName(), true
 		},
 		Attach:   func(comp *Component) { comp.owner = c },
-		Detach:   func(comp *Component) { comp.owner = nil },
+		Detach:   func(comp *Component) { comp.detachFromMesh() },
 		ErrOwned: ErrAlreadyInMesh,
 		Locked:   locked,
 	})
@@ -55,11 +58,35 @@ func NewOwningCollection(owner string, locked func() bool) *Collection {
 // Meta returns the collection's own metadata store.
 func (c *Collection) Meta() *meta.Meta { return c.meta }
 
-// Remove deletes components by name. Names that match nothing are ignored. An
-// owning collection detaches the removed components, and while its mesh runs
-// fails with fmesh.ErrStructureLocked, removing nothing.
+// Remove deletes components by name. Names that match nothing are ignored.
+//
+// An owning collection also unpipes every pipe into or out of a removed
+// component, pipes between two removed components included (their unpipe hooks
+// run, and their errors are joined and returned once the components are
+// removed), and detaches the component: it belongs to no mesh, drops the
+// mesh's logger and keeps its ports, signals and state. While its mesh runs it
+// fails with fmesh.ErrStructureLocked, removing nothing. A view only forgets
+// the components.
 func (c *Collection) Remove(names ...string) error {
-	return c.keyedComponents.Remove(names...)
+	if !collection.IsOwning(c.keyedComponents) || c.locked() || len(names) == 0 {
+		return c.keyedComponents.Remove(names...) // a view, or reports the lock
+	}
+	// Only unpipe hooks can fail here: a component of this unlocked mesh cannot
+	// be piped to a running one, since the structure check of that mesh's Run
+	// rejects pipes that leave it, and PipeTo refuses while it runs.
+	var unpipeErrs []error
+	for _, name := range names {
+		if comp := c.ByName(name); comp != nil {
+			unpipeErrs = append(unpipeErrs, comp.dropPipes())
+		}
+	}
+	if err := c.keyedComponents.Remove(names...); err != nil {
+		return err
+	}
+	if err := errors.Join(unpipeErrs...); err != nil {
+		return fmt.Errorf("components removed, but an unpipe hook failed: %w", err)
+	}
+	return nil
 }
 
 // Filter returns a new collection with components that match the predicate.

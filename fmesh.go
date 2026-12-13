@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync/atomic"
 
 	"github.com/hovsep/fmesh/component"
@@ -139,6 +140,46 @@ func (fm *FMesh) AddComponents(components ...*component.Component) error {
 
 	fm.logger.Debug("components added", "added", len(components), "total", fm.Components().Len())
 	return errors.Join(hookErrs...)
+}
+
+// RemoveComponents removes components by name, the reverse of AddComponents.
+// Every pipe into or out of a removed component is unpiped first, pipes
+// between two removed components included; the component keeps its ports,
+// signals and state, belongs to no mesh and can be added to another. A name
+// the mesh has no component for is an error, and then nothing is removed;
+// while the mesh runs it fails with ErrStructureLocked.
+//
+// The OnComponentRemoved hooks run after all components are removed, in the
+// order the names were given (a name given twice counts once), like
+// OnComponentAdded, for every component even when one fails, and a failing
+// hook leaves them removed.
+func (fm *FMesh) RemoveComponents(names ...string) error {
+	if fm.running.Load() && len(names) > 0 {
+		return fmt.Errorf("%w: cannot remove components from mesh %q", ErrStructureLocked, fm.name)
+	}
+	removed := make([]*component.Component, 0, len(names))
+	for _, name := range names {
+		c := fm.components.ByName(name)
+		if c == nil {
+			return fmt.Errorf("failed to remove component %q: mesh %q has no such component", name, fm.name)
+		}
+		if !slices.Contains(removed, c) {
+			removed = append(removed, c)
+		}
+	}
+
+	var errs []error
+	if err := fm.components.Remove(names...); err != nil {
+		errs = append(errs, err)
+	}
+	for _, c := range removed {
+		// Components are removed outside a run, so there is no run context.
+		if err := fm.hooks.onComponentRemoved.TriggerAll(context.Background(), &ComponentRemovedContext{FMesh: fm, Component: c}); err != nil {
+			errs = append(errs, fmt.Errorf("onComponentRemoved hook failed for component %q: %w", c.Name(), err))
+		}
+	}
+	fm.logger.Debug("components removed", "removed", len(removed), "total", fm.Components().Len())
+	return errors.Join(errs...)
 }
 
 // SetupHooks registers hooks for the mesh using a closure. While the mesh runs
