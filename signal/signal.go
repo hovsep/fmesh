@@ -4,8 +4,7 @@ import (
 	"github.com/hovsep/fmesh/meta"
 )
 
-// Signal is a wrapper around the data flowing between components.
-// Mutating-style methods return a new *Signal; receivers are never modified.
+// Signal is a copy-on-write wrapper around the data flowing between components.
 type Signal struct {
 	meta    *meta.Meta // nil until metadata is added
 	payload any
@@ -67,8 +66,7 @@ func (s *Signal) WithoutMeta(keys ...string) *Signal {
 	return next
 }
 
-// MapPayload applies a mapper function to the signal's payload and returns a new signal.
-// The new signal preserves all metadata from the original signal.
+// MapPayload returns a new signal with the mapped payload and the same metadata.
 func (s *Signal) MapPayload(mapper PayloadMapper) *Signal {
 	out := cloneSignal(s)
 	out.payload = mapper(s.Payload())
