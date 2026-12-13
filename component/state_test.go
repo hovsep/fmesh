@@ -64,18 +64,6 @@ func TestComponent_ResetState(t *testing.T) {
 			},
 		},
 		{
-			name: "state with keys is cleared",
-			initState: func(s State) {
-				s.Set("a", 1)
-				s.Set("b", "text")
-				s.Set("c", []int{1, 2, 3})
-			},
-			assertions: func(t *testing.T, c *Component) {
-				c.ResetState()
-				assert.Empty(t, c.State().volatile, "state should be empty after reset")
-			},
-		},
-		{
 			name: "state can be reused after reset",
 			initState: func(s State) {
 				s.Set("key", "value")

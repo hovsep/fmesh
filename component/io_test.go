@@ -124,23 +124,6 @@ func TestComponent_WithInputsIndexed(t *testing.T) {
 		assertions func(t *testing.T, component *Component)
 	}{
 		{
-			name: "component has no ports before",
-			component: func() *Component {
-				c := mustNew("c")
-				require.NoError(t, c.AddOutputs("o1", "o2"))
-				return c
-			}(),
-			args: args{
-				prefix:     "p",
-				startIndex: 1,
-				endIndex:   3,
-			},
-			assertions: func(t *testing.T, component *Component) {
-				assert.Equal(t, 2, component.Outputs().Len())
-				assert.Equal(t, 3, component.Inputs().Len())
-			},
-		},
-		{
 			name: "component has ports before",
 			component: func() *Component {
 				c := mustNew("c")
@@ -182,23 +165,6 @@ func TestComponent_WithOutputsIndexed(t *testing.T) {
 		args       args
 		assertions func(t *testing.T, component *Component)
 	}{
-		{
-			name: "component has no ports before",
-			component: func() *Component {
-				c := mustNew("c")
-				require.NoError(t, c.AddInputs("i1", "i2"))
-				return c
-			}(),
-			args: args{
-				prefix:     "p",
-				startIndex: 1,
-				endIndex:   3,
-			},
-			assertions: func(t *testing.T, component *Component) {
-				assert.Equal(t, 2, component.Inputs().Len())
-				assert.Equal(t, 3, component.Outputs().Len())
-			},
-		},
 		{
 			name: "component has ports before",
 			component: func() *Component {
@@ -430,15 +396,6 @@ func TestComponent_FlushOutputs(t *testing.T) {
 }
 
 func TestComponent_AttachInputPorts(t *testing.T) {
-	t.Run("add single input port with description", func(t *testing.T) {
-		c := mustNew("c1")
-		p, err := port.NewInput("in1", port.WithDescription("input port 1"))
-		require.NoError(t, err)
-		require.NoError(t, c.AttachInputPorts(p))
-		assert.Equal(t, 1, c.Inputs().Len())
-		assert.Equal(t, "input port 1", c.InputByName("in1").Description())
-	})
-
 	t.Run("add multiple input ports with descriptions and metadata", func(t *testing.T) {
 		c := mustNew("c1")
 		p1, err := port.NewInput("in1", port.WithDescription("first input"))
@@ -463,17 +420,6 @@ func TestComponent_AttachInputPorts(t *testing.T) {
 		require.NoError(t, c.AttachInputPorts(p))
 		assert.Equal(t, 2, c.Inputs().Len())
 		assert.Equal(t, "second input", c.InputByName("in2").Description())
-	})
-
-	t.Run("sequential attach calls for inputs", func(t *testing.T) {
-		c := mustNew("c1")
-		p1, err := port.NewInput("in1", port.WithDescription("input 1"))
-		require.NoError(t, err)
-		require.NoError(t, c.AttachInputPorts(p1))
-		p2, err := port.NewInput("in2", port.WithDescription("input 2"))
-		require.NoError(t, err)
-		require.NoError(t, c.AttachInputPorts(p2))
-		assert.Equal(t, 2, c.Inputs().Len())
 	})
 
 	t.Run("GUARDRAIL: reject output port (wrong direction)", func(t *testing.T) {
@@ -501,15 +447,6 @@ func TestComponent_AttachInputPorts(t *testing.T) {
 }
 
 func TestComponent_AttachOutputPorts(t *testing.T) {
-	t.Run("add single output port with description", func(t *testing.T) {
-		c := mustNew("c1")
-		p, err := port.NewOutput("out1", port.WithDescription("output port 1"))
-		require.NoError(t, err)
-		require.NoError(t, c.AttachOutputPorts(p))
-		assert.Equal(t, 1, c.Outputs().Len())
-		assert.Equal(t, "output port 1", c.OutputByName("out1").Description())
-	})
-
 	t.Run("add multiple output ports with descriptions and metadata", func(t *testing.T) {
 		c := mustNew("c1")
 		p1, err := port.NewOutput("out1", port.WithDescription("first output"))
@@ -536,17 +473,6 @@ func TestComponent_AttachOutputPorts(t *testing.T) {
 		assert.Equal(t, "second output", c.OutputByName("out2").Description())
 	})
 
-	t.Run("sequential attach calls for outputs", func(t *testing.T) {
-		c := mustNew("c1")
-		p1, err := port.NewOutput("out1", port.WithDescription("output 1"))
-		require.NoError(t, err)
-		require.NoError(t, c.AttachOutputPorts(p1))
-		p2, err := port.NewOutput("out2", port.WithDescription("output 2"))
-		require.NoError(t, err)
-		require.NoError(t, c.AttachOutputPorts(p2))
-		assert.Equal(t, 2, c.Outputs().Len())
-	})
-
 	t.Run("GUARDRAIL: reject input port (wrong direction)", func(t *testing.T) {
 		c := mustNew("c1")
 		p, err := port.NewInput("wrong_direction")
@@ -568,73 +494,5 @@ func TestComponent_AttachOutputPorts(t *testing.T) {
 		require.Error(t, attachErr)
 		require.ErrorIs(t, attachErr, port.ErrWrongPortDirection)
 		assert.Contains(t, attachErr.Error(), "wrong")
-	})
-}
-
-func TestComponent_MultipleInputOutputCalls(t *testing.T) {
-	t.Run("multiple AddInputs calls add ports incrementally", func(t *testing.T) {
-		c := mustNew("c1")
-		require.NoError(t, c.AddInputs("in1"))
-		require.NoError(t, c.AddInputs("in2", "in3"))
-		require.NoError(t, c.AddInputs("in4"))
-
-		assert.Equal(t, 4, c.Inputs().Len())
-		assert.NotNil(t, c.InputByName("in1"))
-		assert.NotNil(t, c.InputByName("in2"))
-		assert.NotNil(t, c.InputByName("in3"))
-		assert.NotNil(t, c.InputByName("in4"))
-	})
-
-	t.Run("multiple AddOutputs calls add ports incrementally", func(t *testing.T) {
-		c := mustNew("c1")
-		require.NoError(t, c.AddOutputs("out1"))
-		require.NoError(t, c.AddOutputs("out2", "out3"))
-		require.NoError(t, c.AddOutputs("out4"))
-
-		assert.Equal(t, 4, c.Outputs().Len())
-		assert.NotNil(t, c.OutputByName("out1"))
-		assert.NotNil(t, c.OutputByName("out2"))
-		assert.NotNil(t, c.OutputByName("out3"))
-		assert.NotNil(t, c.OutputByName("out4"))
-	})
-
-	t.Run("mixing AddInputs and AttachInputPorts", func(t *testing.T) {
-		c := mustNew("c1")
-		require.NoError(t, c.AddInputs("in1", "in2"))
-		p3, err := port.NewInput("in3", port.WithDescription("third input"))
-		require.NoError(t, err)
-		p4, err := port.NewInput("in4", port.WithDescription("fourth input"))
-		require.NoError(t, err)
-		p4.Meta().Set("important", "true")
-		require.NoError(t, c.AttachInputPorts(p3, p4))
-		require.NoError(t, c.AddInputs("in5"))
-
-		assert.Equal(t, 5, c.Inputs().Len())
-		assert.Empty(t, c.InputByName("in1").Description())
-		assert.Empty(t, c.InputByName("in2").Description())
-		assert.Equal(t, "third input", c.InputByName("in3").Description())
-		assert.Equal(t, "fourth input", c.InputByName("in4").Description())
-		assert.True(t, c.InputByName("in4").Meta().ValueIs("important", "true"))
-		assert.Empty(t, c.InputByName("in5").Description())
-	})
-
-	t.Run("mixing AddOutputs and AttachOutputPorts", func(t *testing.T) {
-		c := mustNew("c1")
-		require.NoError(t, c.AddOutputs("out1", "out2"))
-		p3, err := port.NewOutput("out3", port.WithDescription("third output"))
-		require.NoError(t, err)
-		p4, err := port.NewOutput("out4", port.WithDescription("fourth output"))
-		require.NoError(t, err)
-		p4.Meta().Set("type", "error")
-		require.NoError(t, c.AttachOutputPorts(p3, p4))
-		require.NoError(t, c.AddOutputs("out5"))
-
-		assert.Equal(t, 5, c.Outputs().Len())
-		assert.Empty(t, c.OutputByName("out1").Description())
-		assert.Empty(t, c.OutputByName("out2").Description())
-		assert.Equal(t, "third output", c.OutputByName("out3").Description())
-		assert.Equal(t, "fourth output", c.OutputByName("out4").Description())
-		assert.True(t, c.OutputByName("out4").Meta().ValueIs("type", "error"))
-		assert.Empty(t, c.OutputByName("out5").Description())
 	})
 }

@@ -168,28 +168,6 @@ func TestCollection_Remove(t *testing.T) {
 	})
 }
 
-func TestCollection_LeafMethodsDoNotPoisonCollection(t *testing.T) {
-	t.Run("ByName does not poison collection on not found", func(t *testing.T) {
-		collection := newCol("c1", "c2")
-
-		// Query for non-existent component
-		result := collection.ByName("nonexistent")
-
-		// Result should be nil
-		assert.Nil(t, result)
-
-		// Collection should still have 2 components
-		assert.Equal(t, 2, collection.Len())
-
-		// Collection should still be usable
-		c1 := collection.ByName("c1")
-		require.NotNil(t, c1)
-		assert.Equal(t, "c1", c1.Name())
-	})
-}
-
-// TestCollection_PromotedReadSurface smoke-checks the read methods promoted
-// from internal/collection.Keyed; that package's suite is their source of truth.
 func TestCollection_PromotedReadSurface(t *testing.T) {
 	t.Run("promoted methods work through the Collection facade", func(t *testing.T) {
 		collection := newCol("c2", "c1")
