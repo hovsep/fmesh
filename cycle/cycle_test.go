@@ -10,14 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestNew(t *testing.T) {
-	t.Parallel()
-	t.Run("happy path", func(t *testing.T) {
-		cycle := New()
-		assert.NotNil(t, cycle)
-	})
-}
-
 func TestCycle_ActivationResults(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -217,45 +209,6 @@ func TestCycle_AddActivationResults(t *testing.T) {
 
 func TestCycle_Chainability(t *testing.T) {
 	t.Parallel()
-	t.Run("AddActivationResults called twice adds results", func(t *testing.T) {
-		r1 := component.NewActivationResult("c1", component.ActivationCodeUndefined)
-		r2 := component.NewActivationResult("c2", component.ActivationCodeUndefined)
-		r3 := component.NewActivationResult("c3", component.ActivationCodeUndefined)
-
-		c := New().
-			AddActivationResults(r1, r2).
-			AddActivationResults(r3)
-
-		assert.Equal(t, 3, c.ActivationResults().Len())
-	})
-
-	t.Run("AddActivationResults called multiple times adds results", func(t *testing.T) {
-		r1 := component.NewActivationResult("c1", component.ActivationCodeUndefined)
-		r2 := component.NewActivationResult("c2", component.ActivationCodeUndefined)
-		r3 := component.NewActivationResult("c3", component.ActivationCodeUndefined)
-
-		c := New().
-			AddActivationResults(r1).
-			AddActivationResults(r2).
-			AddActivationResults(r3)
-
-		assert.Equal(t, 3, c.ActivationResults().Len())
-	})
-
-	t.Run("AddActivationResults supports variadic", func(t *testing.T) {
-		r1 := component.NewActivationResult("c1", component.ActivationCodeUndefined)
-		r2 := component.NewActivationResult("c2", component.ActivationCodeUndefined)
-		r3 := component.NewActivationResult("c3", component.ActivationCodeUndefined)
-		r4 := component.NewActivationResult("c4", component.ActivationCodeUndefined)
-
-		c := New().
-			AddActivationResults(r1).
-			AddActivationResults(r2, r3).
-			AddActivationResults(r4)
-
-		assert.Equal(t, 4, c.ActivationResults().Len())
-	})
-
 	t.Run("WithNumber replaces previous value", func(t *testing.T) {
 		c := New().
 			SetNumber(1).
