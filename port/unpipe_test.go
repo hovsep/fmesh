@@ -127,3 +127,53 @@ func TestMultiUnpipe(t *testing.T) {
 
 	require.ErrorContains(t, MultiUnpipe(Pipe{From: out}), "cannot unpipe: out -> <missing port>")
 }
+
+func TestPort_UnpipeAll(t *testing.T) {
+	t.Run("removes every pipe of each pair and leaves the rest", func(t *testing.T) {
+		out, a, b := mustOutputPort(t, "out"), mustInputPort(t, "a"), mustInputPort(t, "b")
+		require.NoError(t, out.PipeTo(a, b, a, a))
+
+		var unpiped []string
+		require.NoError(t, out.SetupHooks(func(h *Hooks) {
+			h.OnOutboundUnpipe(func(_ context.Context, c *OutboundPipeContext) error {
+				unpiped = append(unpiped, c.DestinationPort.Name())
+				return nil
+			})
+		}))
+
+		require.NoError(t, out.UnpipeAll(a, a))
+		assert.Equal(t, []*Port{b}, slices.Collect(out.Pipes().All()))
+		assert.True(t, a.Pipes().IsEmpty())
+		assert.Equal(t, []string{"a", "a", "a"}, unpiped, "one hook call per removed pipe")
+	})
+
+	t.Run("a destination without pipes removes nothing", func(t *testing.T) {
+		out, a, stranger := mustOutputPort(t, "out"), mustInputPort(t, "a"), mustInputPort(t, "stranger")
+		require.NoError(t, out.PipeTo(a, a))
+
+		err := out.UnpipeAll(a, stranger)
+		require.ErrorIs(t, err, ErrNotPiped)
+		require.ErrorContains(t, err, "stranger")
+		assert.Equal(t, 2, out.Pipes().Len())
+	})
+
+	t.Run("checks direction and nil like Unpipe", func(t *testing.T) {
+		out, in := mustOutputPort(t, "out"), mustInputPort(t, "in")
+		require.ErrorIs(t, in.UnpipeAll(out), ErrInvalidPipeDirection)
+		require.ErrorIs(t, out.UnpipeAll(nil), ErrNilPort)
+	})
+}
+
+func TestMultiUnpipeAll(t *testing.T) {
+	out, a, b := mustOutputPort(t, "out"), mustInputPort(t, "a"), mustInputPort(t, "b")
+	require.NoError(t, out.PipeTo(a, a, b))
+
+	require.NoError(t, MultiUnpipeAll(Pipe{From: out, To: a}))
+	assert.Equal(t, []*Port{b}, slices.Collect(out.Pipes().All()))
+
+	err := MultiUnpipeAll(Pipe{From: out, To: b}, Pipe{From: out, To: a})
+	require.ErrorIs(t, err, ErrNotPiped)
+	require.ErrorContains(t, err, "unpiping out -> a")
+	assert.True(t, out.Pipes().IsEmpty(), "pairs before the failing one stay removed")
+	require.ErrorContains(t, MultiUnpipeAll(Pipe{From: out}), "cannot unpipe: out -> <missing port>")
+}

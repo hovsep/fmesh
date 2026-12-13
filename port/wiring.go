@@ -40,6 +40,20 @@ func MultiUnpipe(pipes ...Pipe) error {
 	return nil
 }
 
+// MultiUnpipeAll removes every pipe of several 1:1 pairs, as UnpipeAll does,
+// and says which one failed. Pairs removed before the failing one stay removed.
+func MultiUnpipeAll(pipes ...Pipe) error {
+	for _, p := range pipes {
+		if p.From == nil || p.To == nil {
+			return fmt.Errorf("cannot unpipe: %s", p)
+		}
+		if err := p.From.UnpipeAll(p.To); err != nil {
+			return fmt.Errorf("unpiping %s: %w", p, err)
+		}
+	}
+	return nil
+}
+
 // String describes the edge, naming whichever end is missing.
 func (p Pipe) String() string {
 	return fmt.Sprintf("%s -> %s", portName(p.From), portName(p.To))
