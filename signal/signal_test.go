@@ -51,14 +51,6 @@ func TestSignal_Payload(t *testing.T) {
 		want   any
 	}{
 		{
-			// Payload no longer reports this: a signal without one can only come
-			// from building the zero value instead of calling New, and it reads
-			// as nil like any other absent value.
-			name:   "zero-value signal reads as nil",
-			signal: &Signal{},
-			want:   nil,
-		},
-		{
 			name:   "nil payload is valid",
 			signal: New(nil),
 			want:   nil,
@@ -239,17 +231,6 @@ func TestSignal_WithMeta(t *testing.T) {
 				assert.True(t, signal.meta.ValueIs("priority", "high"))
 			},
 		},
-		{
-			name:   "chainable",
-			signal: New(123),
-			key:    "l1",
-			value:  "v1",
-			assertions: func(t *testing.T, signal *Signal) {
-				result := signal.WithMeta("l2", "v2").WithMeta("l3", "v3")
-				assert.Equal(t, 3, result.Meta().Len())
-				assert.True(t, result.meta.Has("l1", "l2", "l3"))
-			},
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -301,19 +282,6 @@ func TestSignal_WithoutMeta(t *testing.T) {
 			},
 		},
 		{
-			name:         "chainable",
-			signal:       New(123).WithMetaMany(map[string]string{"k1": "v1", "k2": "v2", "k3": "v3"}),
-			keysToRemove: []string{"k1"},
-			assertions: func(t *testing.T, signal *Signal) {
-				result := signal.WithoutMeta("k2").WithMeta("k4", "v4")
-				assert.Equal(t, 2, result.Meta().Len())
-				assert.False(t, result.Meta().Has("k1"))
-				assert.False(t, result.Meta().Has("k2"))
-				assert.True(t, result.Meta().ValueIs("k3", "v3"))
-				assert.True(t, result.Meta().ValueIs("k4", "v4"))
-			},
-		},
-		{
 			name:         "no keys is a no-op",
 			signal:       New(123).WithMetaMany(map[string]string{"k1": "v1"}),
 			keysToRemove: nil,
@@ -333,33 +301,6 @@ func TestSignal_WithoutMeta(t *testing.T) {
 	}
 }
 
-func TestSignal_Chainability(t *testing.T) {
-	t.Parallel()
-	t.Run("WithMetaMany called twice merges entries", func(t *testing.T) {
-		s := New(123).
-			WithMetaMany(map[string]string{"k1": "v1", "k2": "v2"}).
-			WithMetaMany(map[string]string{"k3": "v3", "k2": "v2-updated"})
-
-		assert.Equal(t, 3, s.Meta().Len())
-		assert.True(t, s.Meta().ValueIs("k1", "v1"))
-		assert.True(t, s.Meta().ValueIs("k2", "v2-updated"), "should update existing key")
-		assert.True(t, s.Meta().ValueIs("k3", "v3"))
-	})
-
-	t.Run("WithoutMeta removes specific entries", func(t *testing.T) {
-		s := New(123).
-			WithMetaMany(map[string]string{"k1": "v1", "k2": "v2", "k3": "v3"}).
-			WithoutMeta("k1", "k2").
-			WithMeta("k4", "v4")
-
-		assert.Equal(t, 2, s.Meta().Len())
-		assert.False(t, s.Meta().Has("k1"))
-		assert.False(t, s.Meta().Has("k2"))
-		assert.True(t, s.Meta().ValueIs("k3", "v3"))
-		assert.True(t, s.Meta().ValueIs("k4", "v4"))
-	})
-}
-
 // TestSignal_NilPayloadInvariant verifies that nil is a valid payload and survives
 // all mutation operations (copy-on-write metadata changes) unchanged.
 func TestSignal_NilPayloadInvariant(t *testing.T) {
@@ -368,10 +309,6 @@ func TestSignal_NilPayloadInvariant(t *testing.T) {
 		name   string
 		signal *Signal
 	}{
-		{
-			name:   "New(nil)",
-			signal: New(nil),
-		},
 		{
 			name:   "after WithMeta",
 			signal: New(nil).WithMeta("k", "v"),

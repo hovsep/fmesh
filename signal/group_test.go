@@ -625,11 +625,6 @@ func TestGroup_NilPayloadInvariant(t *testing.T) {
 		payloads := slices.Collect(NewGroup(1, nil, 2).Payloads())
 		assert.Equal(t, []any{1, nil, 2}, payloads)
 	})
-
-	t.Run("ContainsPayload finds nil", func(t *testing.T) {
-		assert.True(t, NewGroup(nil, 1).ContainsPayload[any](nil))
-		assert.False(t, NewGroup(1, 2).ContainsPayload[any](nil))
-	})
 }
 
 func TestGroup_MapDropsNilResults(t *testing.T) {

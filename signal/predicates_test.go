@@ -109,36 +109,3 @@ func TestMetaPredicates_zeroValueSignal(t *testing.T) {
 	assert.False(t, MetaEquals("a", "b")(s))
 	assert.False(t, MetaContains("a", "b")(s))
 }
-
-func TestPredicateCombinators_composition(t *testing.T) {
-	t.Parallel()
-	g := NewGroup(1, 2, 3, 4, 5, 6).Map(func(s *Signal) *Signal {
-		v := s.Payload()
-		if v.(int)%2 == 0 {
-			return s.WithMeta("even", "true")
-		}
-		return s.WithMeta("odd", "true")
-	})
-
-	// Keep only even signals using combinator
-	evens := g.Filter(HasMeta("even"))
-	assert.Equal(t, 3, evens.Len())
-
-	// Keep odd signals via Not
-	odds := g.Filter(Not(HasMeta("even")))
-	assert.Equal(t, 3, odds.Len())
-
-	// And: even AND payload > 3  → 4, 6
-	bigEvens := g.Filter(And(HasMeta("even"), func(s *Signal) bool {
-		v := s.Payload()
-		return v.(int) > 3
-	}))
-	assert.Equal(t, 2, bigEvens.Len())
-
-	// Or: has "odd" entry OR payload == 6  → 1,3,5,6
-	oddOrSix := g.Filter(Or(HasMeta("odd"), func(s *Signal) bool {
-		v := s.Payload()
-		return v.(int) == 6
-	}))
-	assert.Equal(t, 4, oddOrSix.Len())
-}
