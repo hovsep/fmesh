@@ -19,10 +19,8 @@ import (
 )
 
 // Store keeps the state of many components, each under its own scope.
-//
-// Implementations must be safe for concurrent use: components that activate
-// in the same cycle commit in parallel, and one Store is usually shared by
-// many components.
+// Implementations must be safe for concurrent use: components of one cycle
+// commit in parallel.
 type Store interface {
 	// Load returns every key stored for scope. A scope never saved returns an
 	// empty map and no error.
@@ -40,17 +38,11 @@ type Codec interface {
 	Unmarshal(data []byte) (any, error)
 }
 
-// Gob returns the default codec, encoding/gob over an interface value. It
-// keeps Go types exactly (int stays int, a named struct comes back as itself),
-// with gob's rules:
-//
-//   - every type other than the basic ones (bool, numbers, string, []byte)
-//     must be registered with gob.Register before it is encoded or decoded,
-//     even map[string]int;
-//   - a pointer comes back as the value it points to: store T, not *T;
-//   - unexported struct fields are dropped;
-//   - a nil pointer inside an interface (a nil *T in State) cannot be
-//     encoded; a plain nil can.
+// Gob returns the default codec, encoding/gob over an interface value. It keeps
+// Go types exactly, with gob's rules: every non-basic type (even
+// map[string]int) must be registered with gob.Register, a pointer comes back as
+// its value, unexported fields are dropped, and a nil *T in State cannot be
+// encoded.
 func Gob() Codec { return gobCodec{} }
 
 type gobCodec struct{}

@@ -63,8 +63,8 @@ func (s *Slice[T]) Any(pred func(T) bool) bool {
 	return slices.ContainsFunc(s.items, pred)
 }
 
-// Every returns true if all items match the predicate.
-// Returns true when empty (vacuous truth).
+// Every returns true if all items match the predicate, or the collection is
+// empty.
 func (s *Slice[T]) Every(pred func(T) bool) bool {
 	for _, item := range s.items {
 		if !pred(item) {
@@ -125,13 +125,10 @@ type Named interface {
 	Name() string
 }
 
-// Keyed is a name-indexed collection with deterministic name-ordered
-// traversal. It cannot carry two items with the same name.
-//
-// A Keyed owns its items: each item points back at the one collection that
-// holds it, Add sets that link and Remove clears it. That is the only link from
-// a child to its container anywhere in fmesh. A selection of items (Filter,
-// ByNames) is a Slice, never a Keyed, so it cannot take an item from its owner.
+// Keyed is a name-indexed collection of uniquely named items, traversed in name
+// order. It owns its items: Add links each item back to it and Remove clears
+// the link, the only child-to-container link in fmesh. A selection is a Slice,
+// so it cannot take an item from its owner.
 type Keyed[T Named] struct {
 	byName map[string]T
 	// ordered holds the same items sorted by name, for traversal. It is rebuilt
@@ -142,9 +139,8 @@ type Keyed[T Named] struct {
 	owner Ownership[T]
 }
 
-// Ownership is how a Keyed reaches the link on its items. The item
-// types keep that link unexported in their own package, so the package hands
-// the collection closures instead of exposing a setter.
+// Ownership hands a Keyed closures over its items' owner link, which the item
+// types keep unexported.
 type Ownership[T any] struct {
 	// Name is the name of what owns the collection, such as a component.
 	Name string
@@ -170,9 +166,8 @@ func NewKeyed[T Named](kind string, owner Ownership[T]) *Keyed[T] {
 	}
 }
 
-// IsLocked reports whether the collection cannot change now, because the mesh it
-// belongs to is running. It is a function, not a method, so it does not promote
-// onto the public collections that embed Keyed.
+// IsLocked reports whether the collection's mesh is running. A function, not a
+// method, so it does not promote onto the collections that embed Keyed.
 func IsLocked[T Named](k *Keyed[T]) bool {
 	return k.owner.Locked != nil && k.owner.Locked()
 }
@@ -192,13 +187,10 @@ func (k *Keyed[T]) ByName(name string) T {
 	return k.byName[name]
 }
 
-// Add adds items and returns an error on a name conflict, with the collection
-// or within items, on an item that already has an owner, or while the
-// collection is locked. On error nothing is added.
-//
-// The new items are merged into the sorted list in one pass, so adding n items
-// at once costs O(n log n), not a re-sort per item. The list is replaced, never
-// changed in place: a traversal already ranging over it keeps its snapshot.
+// Add adds items. It fails, adding nothing, on a name conflict, an item that
+// already has an owner, or while the collection is locked. The sorted list is
+// merged in one pass and replaced, never changed in place, so a running
+// traversal keeps its snapshot.
 func (k *Keyed[T]) Add(items ...T) error {
 	if len(items) > 0 && IsLocked(k) {
 		return fmt.Errorf("%w: cannot add %s %q to %q", ErrLocked, k.kind, items[0].Name(), k.owner.Name)
@@ -270,13 +262,8 @@ func (k *Keyed[T]) IsEmpty() bool {
 	return k.Len() == 0
 }
 
-// All returns an iterator over the items in name order, the order every
-// traversal on the collection uses. It allocates nothing; use
-// slices.Collect(k.All()) for an independent slice.
-//
-// The iterator walks the sorted list as it was when ranging started: Add and
-// Remove replace the list rather than change it, so a loop body may change the
-// collection.
+// All returns an iterator over the items in name order. It walks the list as
+// it was when ranging started, so a loop body may change the collection.
 func (k *Keyed[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		for _, item := range k.ordered {
@@ -301,8 +288,7 @@ func (k *Keyed[T]) Any(pred func(T) bool) bool {
 	return slices.ContainsFunc(k.ordered, pred)
 }
 
-// Every returns true if all items match the predicate.
-// Returns true when empty (vacuous truth).
+// Every returns true if all items match the predicate, or there are none.
 func (k *Keyed[T]) Every(pred func(T) bool) bool {
 	for _, item := range k.ordered {
 		if !pred(item) {
@@ -323,8 +309,8 @@ func (k *Keyed[T]) Count(pred func(T) bool) int {
 	return count
 }
 
-// Find returns the first item matching the predicate, in name order.
-// Returns the zero value if no match found.
+// Find returns the first item in name order matching the predicate, or the
+// zero value.
 func (k *Keyed[T]) Find(pred func(T) bool) T {
 	for _, item := range k.ordered {
 		if pred(item) {
