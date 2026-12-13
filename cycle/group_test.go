@@ -5,16 +5,7 @@ import (
 
 	"github.com/hovsep/fmesh/component"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
-
-func TestNewGroup(t *testing.T) {
-	t.Parallel()
-	t.Run("happy path", func(t *testing.T) {
-		group := NewGroup()
-		assert.NotNil(t, group)
-	})
-}
 
 func TestGroup_Add(t *testing.T) {
 	t.Parallel()
@@ -177,26 +168,6 @@ func TestGroup_Filter(t *testing.T) {
 	})
 }
 
-func TestGroup_FirstDoesNotPoisonGroup(t *testing.T) {
-	t.Parallel()
-	t.Run("First does not poison group when empty", func(t *testing.T) {
-		group := NewGroup()
-
-		result := group.First()
-		assert.Nil(t, result)
-
-		// Group should still be usable for adding
-		group = group.Add(New().SetNumber(42))
-		assert.Equal(t, 1, group.Len())
-
-		first := group.First()
-		require.NotNil(t, first)
-		assert.Equal(t, 42, first.Number())
-	})
-}
-
-// TestGroup_PromotedReadSurface smoke-checks the read methods promoted from
-// internal/collection.Slice; that package's suite is their source of truth.
 func TestGroup_PromotedReadSurface(t *testing.T) {
 	t.Parallel()
 	t.Run("promoted methods work through the Group facade", func(t *testing.T) {
@@ -205,5 +176,6 @@ func TestGroup_PromotedReadSurface(t *testing.T) {
 		assert.Equal(t, 1, group.First().Number())
 		assert.Equal(t, 2, group.Last().Number())
 		assert.True(t, NewGroup().IsEmpty())
+		assert.Nil(t, NewGroup().First(), "empty group yields nil, not a zero Cycle")
 	})
 }

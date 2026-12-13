@@ -110,16 +110,6 @@ func TestCollection_ByName(t *testing.T) {
 			wantName:   "p1",
 		},
 		{
-			name: "port with signals found",
-			collection: func() *Collection {
-				c := mustNewCollection(slices.Collect(newOutputGroup("p1", "p2").All())...)
-				putOnEach(t, c, signal.New(12))
-				return c
-			}(),
-			args:     args{name: "p2"},
-			wantName: "p2",
-		},
-		{
 			name:       "port not found returns nil",
 			collection: mustNewCollection(slices.Collect(newOutputGroup("p1", "p2").All())...),
 			args:       args{name: "p3"},
@@ -149,12 +139,6 @@ func TestCollection_ByNames(t *testing.T) {
 		args       args
 		wantLen    int
 	}{
-		{
-			name:       "single port found",
-			collection: mustNewCollection(slices.Collect(newOutputGroup("p1", "p2").All())...),
-			args:       args{names: []string{"p1"}},
-			wantLen:    1,
-		},
 		{
 			name:       "multiple ports found",
 			collection: mustNewCollection(slices.Collect(newOutputGroup("p1", "p2", "p3", "p4").All())...),
@@ -274,23 +258,6 @@ func TestCollection_Filter(t *testing.T) {
 	})
 }
 
-func TestCollection_LeafMethodsDoNotPoisonCollection(t *testing.T) {
-	t.Run("ByName returns nil on not found", func(t *testing.T) {
-		collection := mustNewCollection(slices.Collect(newOutputGroup("p1", "p2").All())...)
-
-		result := collection.ByName("nonexistent")
-		assert.Nil(t, result)
-
-		// Collection should still be usable
-		assert.Equal(t, 2, collection.Len())
-		p1 := collection.ByName("p1")
-		require.NotNil(t, p1)
-		assert.Equal(t, "p1", p1.Name())
-	})
-}
-
-// TestCollection_PromotedReadSurface smoke-checks the read methods promoted
-// from internal/collection.Keyed; that package's suite is their source of truth.
 func TestCollection_PromotedReadSurface(t *testing.T) {
 	t.Run("promoted methods work through the Collection facade", func(t *testing.T) {
 		collection := mustNewCollection(slices.Collect(newOutputGroup("p2", "p1").All())...)
