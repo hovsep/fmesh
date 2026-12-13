@@ -199,49 +199,25 @@ func TestState_GetOrDefault(t *testing.T) {
 }
 
 func TestState_All(t *testing.T) {
-	t.Run("empty state yields nothing", func(t *testing.T) {
-		for k := range newState().All() {
-			t.Fatalf("unexpected key %q", k)
-		}
+	t.Run("empty state gives an empty map", func(t *testing.T) {
+		assert.Empty(t, newState().All())
 	})
 
-	t.Run("yields every key in key order", func(t *testing.T) {
+	t.Run("holds every key and value", func(t *testing.T) {
 		s := newState()
-		s.Set("b", 2)
-		s.Set("c", "three")
 		s.Set("a", 1)
-		var keys []string
-		var values []any
-		for k, v := range s.All() {
-			keys = append(keys, k)
-			values = append(values, v)
-		}
-		assert.Equal(t, []string{"a", "b", "c"}, keys)
-		assert.Equal(t, []any{1, 2, "three"}, values)
+		s.Set("b", "two")
+		assert.Equal(t, map[string]any{"a": 1, "b": "two"}, s.All())
 	})
 
-	t.Run("stops when the loop breaks", func(t *testing.T) {
+	t.Run("is the live map", func(t *testing.T) {
 		s := newState()
 		s.Set("a", 1)
-		s.Set("b", 2)
-		var keys []string
-		for k := range s.All() {
-			keys = append(keys, k)
-			break
-		}
-		assert.Equal(t, []string{"a"}, keys)
-	})
-
-	t.Run("keys deleted during the loop are skipped", func(t *testing.T) {
-		s := newState()
-		s.Set("a", 1)
-		s.Set("b", 2)
-		var keys []string
-		for k := range s.All() {
-			keys = append(keys, k)
-			s.Delete("b")
-		}
-		assert.Equal(t, []string{"a"}, keys)
+		all := s.All()
+		all["b"] = 2
+		delete(all, "a")
+		assert.False(t, s.Has("a"))
+		assert.Equal(t, 2, s.Get("b"))
 	})
 }
 
