@@ -88,6 +88,8 @@ func TestRegistry_ZeroValue(t *testing.T) {
 	require.NoError(t, r.InitAll(&target{}))
 	require.NoError(t, r.Add())
 	assert.Nil(t, r.plugins, "Add with nothing to add allocates no map")
+	tgt := &target{}
+	assert.Zero(t, testing.AllocsPerRun(10, func() { _ = r.InitAll(tgt) }), "InitAll with no plugins allocates nothing")
 
 	require.NoError(t, r.Add(recorder{name: "a"}))
 	assert.True(t, r.Has("a"))
