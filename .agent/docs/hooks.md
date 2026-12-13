@@ -109,8 +109,8 @@ option, queried with `HasPlugin(name)`. A duplicate name is a construction error
 just an initialization bundle — usually it registers hooks.
 
 **Plugins are for behavior, not views.** Something that only reads a mesh (an exporter, a report)
-is a plain value, not a plugin: exporters implement fmesh-export's `export.Exporter` (`Export(fm)`,
-`ExportCycle(fm, c)`) and get cycles from `RuntimeInfo.Cycles` or an `AfterCycle` hook. Make
+is a plain value, not a plugin: exporters implement `export.Exporter` from fmesh-hub's `export`
+module (`Export(fm)`, `ExportCycle(fm, c)`) and get cycles from `RuntimeInfo.Cycles` or an `AfterCycle` hook. Make
 something a plugin only when it must take part in the run.
 
 | Level | Interface | Registration | `Init` receives | Query |
