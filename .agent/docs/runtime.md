@@ -303,8 +303,8 @@ key or wrong type). There is deliberately no panicking `Must` twin — return th
 activation function.
 
 State store (`component/statestore.go`, contract in `statestore/`): opt-in write-back, set by
-`component.WithStateStore` / `SetStateStore` or `fmesh.WithStateStore` (applied in `AddComponents`
-to components without one). `activate` loads before BeforeActivation, once per scope (reload
+`component.WithStateStore` / `SetStateStore`, per component only: the store is a component concern, and the mesh has
+no store API. `activate` loads before BeforeActivation, once per scope (reload
 after a move to another mesh; keys missing from the store are saved at load; failure →
 `ActivationCodeStateFailed`, function skipped), and `settleState` runs after AfterActivation:
 commit on OK/waiting with `context.WithoutCancel`, roll back otherwise or on a failed save.

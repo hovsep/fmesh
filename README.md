@@ -111,7 +111,7 @@ func main() {
 - **Cancellation and deadlines.** `Run(ctx)` passes the context to every activation function and hook.
 - **Long-running meshes.** `WithInbox` takes a channel that delivers signals into a running mesh
   between cycles. An idle mesh waits for the next message instead of stopping.
-- **Persistent state.** `WithStateStore` keeps component `State` in a store, committed after each
+- **Persistent state.** `component.WithStateStore` keeps a component's `State` in a store, committed after each
   successful activation and rolled back after a failed one, so a new mesh or process continues
   where the last one stopped.
 - **Hooks and plugins.** Add behavior at mesh, cycle, component and port level.

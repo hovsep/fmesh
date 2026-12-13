@@ -14,9 +14,10 @@ import (
 func Example() {
 	store := statestore.NewMemory()
 	for range 3 {
-		fm, _ := fmesh.New("app", fmesh.WithStateStore(store))
+		fm, _ := fmesh.New("app")
 		c, _ := component.New("counter",
 			component.WithInputs("in"),
+			component.WithStateStore(store),
 			component.WithInitialState(func(s component.State) { s.Set("n", 0) }),
 			component.WithActivationFunc(func(_ context.Context, this *component.Component) error {
 				n, err := this.State().GetTyped[int]("n")
