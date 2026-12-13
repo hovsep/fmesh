@@ -137,12 +137,19 @@ nothing per instance and render normally in godoc. Two limits:
     argument escapes to the heap even with no hooks, which would cost one allocation per pipe, per
     flush, per cycle.
   - `PipeTo` is output→input only, validates direction at call time, and returns `error`.
-  - A component's input collection keeps signal counters (`Collection.SetParentComponent` adopts
-    the ports; `Port.setSignals`, the only writer of a port's group, updates them atomically), so
+  - **Ownership is the only child→container link.** A component's two sides are owning port
+    collections (`port.NewOwningCollection`) and a mesh's components an owning component collection
+    (`component.NewOwningCollection`), both built on `internal/collection.NewOwningKeyed`: `Add`
+    sets the child's unexported `owner`, `Remove` clears it, and a child that already has an owner
+    is refused (`port.ErrAlreadyAttached`, `component.ErrAlreadyInMesh`). A child reaches its
+    container's name through it: `Port.ComponentName()`, `Component.MeshName()`. Views
+    (`NewCollection`, `ByNames`, `Filter`) never touch `owner`. No other up-pointers, no parent
+    interfaces, no exported setters.
+  - A component's input collection keeps signal counters (its owned input ports report to it;
+    `Port.setSignals`, the only writer of a port's group, updates them atomically), so
     `AnyHasSignals`/`AllHaveSignals`/`SignalsCount` are O(1) there: the run loop asks them of every
     component in every cycle. Outputs, views (`ByNames`, `Filter`) and hand-built collections
-    compute by iteration. A port reports to one collection, the last to adopt it; the other
-    falls back to walking until it adopts the port again. Two activations racing to write one port
+    compute by iteration. Two activations racing to write one port
     were always a data race (lost signals); with counters they also leave readiness wrong for good
     (a component that looks ready with empty inputs), so one port has one writer per cycle.
   - `wiring.go` holds the declarative multi-edge helpers: `MultiPipe(...Pipe)` registers

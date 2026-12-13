@@ -19,21 +19,23 @@ type keyedPorts = collection.Keyed[*Port]
 // Every traversal goes in port-name order — map order would leak into flush and
 // Signals() results and break run determinism.
 //
+// A component's two sides are owning collections (NewOwningCollection): a port
+// in one points back at it, which is how a port knows its component. A port
+// belongs to one component side at a time. Every other collection is a view
+// (NewCollection, ByNames, Filter) and leaves its ports' owner alone.
+//
 // A component's input collection keeps signal counters that its ports update
 // on every change, so AnyHasSignals, AllHaveSignals and SignalsCount answer
 // without walking the ports: the run loop asks them of every component in every
 // cycle. Every other collection computes by iteration: outputs (written
-// concurrently by activations, and not polled per cycle), views (ByNames,
-// Filter) and collections built by hand.
+// concurrently by activations, and not polled per cycle) and views.
 type Collection struct {
 	*keyedPorts
 	meta *meta.Meta
 
-	// Set by SetParentComponent: Add adopts new input ports too.
-	adopting bool
-	// Ports whose counters this collection keeps; counting is set while that is
-	// every port. Kept as a field so a read never touches the port list. Plain
-	// fields: membership must not change while a Run activates components.
+	// Input ports whose counters this collection keeps; counting is set while
+	// that is every port. Kept as a field so a read never touches the port list.
+	// Plain fields: membership must not change while a Run activates components.
 	adopted  int
 	counting bool
 	// Atomic: ports of one collection may be written from different activations.
@@ -41,12 +43,34 @@ type Collection struct {
 	signalsTotal  atomic.Int64 // signals across adopted ports
 }
 
-// NewCollection creates an empty collection.
+// NewCollection creates an empty collection that does not own its ports: adding
+// a port to it does not change the component the port belongs to.
 func NewCollection() *Collection {
 	return &Collection{
 		keyedPorts: collection.NewKeyed[*Port]("port"),
 		meta:       meta.New(),
 	}
+}
+
+// NewOwningCollection creates an empty collection that owns its ports on behalf
+// of the component named owner: Add attaches each port to it and fails with
+// ErrAlreadyAttached for a port another component holds, Remove detaches.
+// A component builds its inputs and outputs with it.
+func NewOwningCollection(owner string) *Collection {
+	c := &Collection{meta: meta.New()}
+	c.keyedPorts = collection.NewOwningKeyed[*Port]("port", collection.Ownership[*Port]{
+		Owner: owner,
+		OwnerOf: func(p *Port) (string, bool) {
+			if p.owner == nil {
+				return "", false
+			}
+			return p.owner.OwnerName(), true
+		},
+		Attach:   c.attach,
+		Detach:   c.detach,
+		ErrOwned: ErrAlreadyAttached,
+	})
+	return c
 }
 
 // Meta returns the collection's own metadata store.
@@ -105,28 +129,19 @@ func (c *Collection) SignalsCount() int {
 	return total
 }
 
-// Add adds ports and returns an error on a name conflict; on error nothing is
-// added. A component's input collection also counts the added ports.
+// Add adds ports and returns an error on a name conflict, or for an owning
+// collection on a port another component holds; on error nothing is added.
 func (c *Collection) Add(ports ...*Port) error {
 	if err := c.keyedPorts.Add(ports...); err != nil {
 		return err
-	}
-	if c.adopting {
-		for _, p := range ports {
-			c.adopt(p)
-		}
 	}
 	c.recount()
 	return nil
 }
 
-// Remove deletes ports by name and returns the collection.
+// Remove deletes ports by name and returns the collection. An owning
+// collection detaches the removed ports, which then belong to no component.
 func (c *Collection) Remove(names ...string) *Collection {
-	for _, name := range names {
-		if p := c.ByName(name); p != nil && p.owner == c {
-			c.release(p)
-		}
-	}
 	c.keyedPorts.Remove(names...)
 	c.recount()
 	return c
@@ -154,43 +169,26 @@ func (c *Collection) Filter(predicate Predicate) *Collection {
 	return filtered
 }
 
-// SetParentComponent sets the parent component on all ports in the collection and returns the collection.
-// From then on the collection adopts the input ports it holds or is given, and
-// answers from counters while it has adopted every port (see Collection).
-func (c *Collection) SetParentComponent(comp ParentComponent) *Collection {
-	c.adopting = true
-	for p := range c.All() {
-		p.setParentComponent(comp)
-		c.adopt(p)
-	}
-	return c
-}
-
 // recount sets counting after a membership or adoption change.
 func (c *Collection) recount() {
 	c.counting = c.adopted > 0 && c.adopted == c.Len()
 }
 
-// adopt makes c keep p's counters. A port reports to one collection; the one it
-// is taken from (a port attached to two components) falls back to iteration.
-func (c *Collection) adopt(p *Port) {
-	if p.owner == c || !p.IsInput() {
-		return
-	}
-	if p.owner != nil {
-		p.owner.release(p)
-	}
+// attach makes p belong to c; an input port starts reporting to c's counters.
+func (c *Collection) attach(p *Port) {
 	p.owner = c
-	c.adopted++
-	c.recount()
-	c.track(0, p.signals.Len())
+	if p.IsInput() {
+		c.adopted++
+		c.track(0, p.signals.Len())
+	}
 }
 
-// release stops c keeping p's counters.
-func (c *Collection) release(p *Port) {
-	c.track(p.signals.Len(), 0)
-	c.adopted--
-	c.recount()
+// detach makes p belong to no component and takes it out of c's counters.
+func (c *Collection) detach(p *Port) {
+	if p.IsInput() {
+		c.track(p.signals.Len(), 0)
+		c.adopted--
+	}
 	p.owner = nil
 }
 

@@ -12,10 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type stubParent string
-
-func (s stubParent) Name() string { return string(s) }
-
 // walked is what the counters must agree with: the answers computed by walking
 // the ports, as every collection did before it kept counters.
 type walked struct {
@@ -38,16 +34,15 @@ func counted(c *Collection) walked {
 	return walked{any: c.AnyHasSignals(), all: c.AllHaveSignals(), count: c.SignalsCount()}
 }
 
-// adoptedInputs builds an owning collection the way a component does: add, then adopt.
+// adoptedInputs builds an owning collection the way a component does.
 func adoptedInputs(t *testing.T, names ...string) *Collection {
 	t.Helper()
-	c := NewCollection()
+	c := NewOwningCollection("c")
 	for _, name := range names {
 		p, err := NewInput(name)
 		require.NoError(t, err)
 		require.NoError(t, c.Add(p))
 	}
-	c.SetParentComponent(stubParent("c"))
 	return c
 }
 
@@ -144,20 +139,20 @@ func TestCollection_CountersFollowEveryMutation(t *testing.T) {
 
 func TestCollection_CounterOwnership(t *testing.T) {
 	t.Run("ports holding signals are counted from adoption", func(t *testing.T) {
-		c := NewCollection()
+		c := NewOwningCollection("c")
 		p, err := NewInput("a")
 		require.NoError(t, err)
 		require.NoError(t, p.PutPayloads(1, 2))
 		require.NoError(t, c.Add(p))
-		c.SetParentComponent(stubParent("c"))
 
 		assert.Equal(t, walked{any: true, all: true, count: 2}, counted(c))
+		assert.Equal(t, "c", p.ComponentName())
 	})
 
-	t.Run("adopting twice counts once", func(t *testing.T) {
+	t.Run("adding a held port again is refused and counts once", func(t *testing.T) {
 		c := adoptedInputs(t, "a")
 		require.NoError(t, c.ByName("a").PutPayloads(1))
-		c.SetParentComponent(stubParent("c"))
+		require.Error(t, c.Add(c.ByName("a")))
 
 		assert.Equal(t, 1, c.SignalsCount())
 	})
@@ -194,6 +189,7 @@ func TestCollection_CounterOwnership(t *testing.T) {
 		c.Remove("a", "a", "missing")
 
 		assert.Equal(t, walked{any: true, all: true, count: 1}, counted(c))
+		assert.Empty(t, removed.ComponentName())
 		require.NoError(t, removed.PutPayloads(4))
 		assert.Equal(t, 1, c.SignalsCount(), "a removed port must not report to its old collection")
 	})
@@ -212,31 +208,28 @@ func TestCollection_CounterOwnership(t *testing.T) {
 		assert.Equal(t, walked{any: true, count: 2}, counted(filtered))
 		assert.Equal(t, walked{any: true, count: 3}, counted(c))
 		assert.Equal(t, walked{count: 0}, counted(c.ByNames("c", "typo")))
+		byNames.Remove("a")
+		assert.Equal(t, "c", c.ByName("a").ComponentName(), "a view must not detach the port")
 	})
 
-	// A port attached to two components (Validate reports it) has one counting
-	// owner; the collection it was taken from must still answer correctly.
-	t.Run("a port adopted by another collection", func(t *testing.T) {
+	t.Run("a port held by one component is refused by another", func(t *testing.T) {
 		first := adoptedInputs(t, "a", "b")
 		shared := first.ByName("a")
 		require.NoError(t, shared.PutPayloads(1))
 
-		second := NewCollection()
-		require.NoError(t, second.Add(shared))
-		second.SetParentComponent(stubParent("second"))
-		require.NoError(t, shared.PutPayloads(2))
-		require.NoError(t, first.ByName("b").PutPayloads(3))
-
-		assert.False(t, first.counting)
-		assert.True(t, second.counting)
+		second := NewOwningCollection("second")
+		err := second.Add(shared)
+		require.ErrorIs(t, err, ErrAlreadyAttached)
+		require.ErrorContains(t, err, `port "a" belongs to "c"`)
+		assert.Equal(t, 0, second.Len())
 		assert.Equal(t, walk(first), counted(first))
-		assert.Equal(t, walk(second), counted(second))
 
-		// Adopting again takes the port back; both stay right.
-		first.SetParentComponent(stubParent("first"))
-		require.NoError(t, shared.Clear(context.Background()))
-		assert.True(t, first.counting)
-		assert.False(t, second.counting)
+		// Once the first lets go, the second takes it and counts it.
+		first.Remove("a")
+		require.NoError(t, second.Add(shared))
+		require.NoError(t, shared.PutPayloads(2))
+		assert.Equal(t, "second", shared.ComponentName())
+		assert.True(t, second.counting)
 		assert.Equal(t, walk(first), counted(first))
 		assert.Equal(t, walk(second), counted(second))
 	})
@@ -244,15 +237,14 @@ func TestCollection_CounterOwnership(t *testing.T) {
 	// Activations write their outputs concurrently and nothing polls them per
 	// cycle, so outputs are never counted, and one among inputs turns counting off.
 	t.Run("output ports are walked", func(t *testing.T) {
-		outputs := NewCollection()
+		outputs := NewOwningCollection("c")
 		out, err := NewOutput("out")
 		require.NoError(t, err)
 		require.NoError(t, outputs.Add(out))
-		outputs.SetParentComponent(stubParent("c"))
 		require.NoError(t, out.PutPayloads(1))
 
 		assert.False(t, outputs.counting)
-		assert.Nil(t, out.owner)
+		assert.Equal(t, "c", out.ComponentName())
 		assert.Equal(t, walked{any: true, all: true, count: 1}, counted(outputs))
 
 		mixed := adoptedInputs(t, "a")
@@ -292,7 +284,7 @@ func TestCollection_CountersUnderConcurrentWrites(t *testing.T) {
 
 // counterFuzzState applies fuzz operations to c. Ports are picked by name, so a
 // removed name is skipped until op 6 adds it back. other is a second component
-// side that can take a port from c (op 5 with bit 5 set) until c adopts again.
+// side: a port removed from c moves there (op 5), and moves back with bit 5 set.
 type counterFuzzState struct {
 	c, other *Collection
 	out      *Port
@@ -317,7 +309,7 @@ func newCounterFuzzState(t *testing.T) *counterFuzzState {
 	out, err := NewOutput("out")
 	require.NoError(t, err)
 	require.NoError(t, out.PipeTo(c.ByName("a"), c.ByName("d")))
-	return &counterFuzzState{c: c, other: NewCollection(), out: out}
+	return &counterFuzzState{c: c, other: NewOwningCollection("other"), out: out}
 }
 
 // put reports any error other than the rejection by port "d".
@@ -352,7 +344,7 @@ func (st *counterFuzzState) apply(t *testing.T, i int, op byte) {
 		// Flush to a removed port still writes it; only the counts matter.
 		put(t, st.out.Flush(ctx))
 	case 5:
-		st.moveOwnership(name, p, op&32 != 0)
+		st.moveOwnership(t, name, p, op&32 != 0)
 	case 6:
 		if p == nil {
 			st.addBack(t, name, i+1)
@@ -380,20 +372,26 @@ func (st *counterFuzzState) addBack(t *testing.T, name string, payload int) {
 	require.NoError(t, st.c.Add(added))
 }
 
-// moveOwnership removes a port from c, or lets other take it, or (when other
-// already holds it) has c adopt everything again.
-func (st *counterFuzzState) moveOwnership(name string, p *Port, steal bool) {
+// moveOwnership moves a port from c to other (at most twice, so c keeps ports),
+// checks that other refuses a port c still holds, or with back set moves a port
+// from other back to c.
+func (st *counterFuzzState) moveOwnership(t *testing.T, name string, p *Port, back bool) {
+	t.Helper()
 	switch {
+	case back:
+		if q := st.other.ByName(name); q != nil && st.c.ByName(name) == nil {
+			st.other.Remove(name)
+			require.NoError(t, st.c.Add(q))
+		}
 	case p == nil:
-	case !steal && st.removed < 2:
+	case st.removed < 2:
 		st.c.Remove(name)
-		st.other.Remove(name)
+		if st.other.ByName(name) == nil {
+			require.NoError(t, st.other.Add(p))
+		}
 		st.removed++
-	case steal && st.other.ByName(name) == nil:
-		_ = st.other.Add(p)
-		st.other.SetParentComponent(stubParent("other"))
-	case steal:
-		st.c.SetParentComponent(stubParent("c"))
+	case st.other.ByName(name) == nil:
+		require.ErrorIs(t, st.other.Add(p), ErrAlreadyAttached)
 	}
 }
 

@@ -15,4 +15,7 @@ var (
 	ErrInvalidPipeDirection = errors.New("pipe must go from output to input")
 	// ErrWrongPortDirection is returned when a port has the wrong direction for the operation.
 	ErrWrongPortDirection = errors.New("port has wrong direction")
+	// ErrAlreadyAttached is returned when a port that belongs to a component is
+	// added to another one. A port belongs to one component at a time.
+	ErrAlreadyAttached = errors.New("port already belongs to a component")
 )

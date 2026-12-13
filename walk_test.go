@@ -37,8 +37,8 @@ func (r *recordingVisitor) VisitPort(c *component.Component, p *port.Port) error
 }
 
 func (r *recordingVisitor) VisitPipe(from, to *port.Port) error {
-	return r.record("pipe " + from.ParentComponent().Name() + "." + from.Name() +
-		" -> " + to.ParentComponent().Name() + "." + to.Name())
+	return r.record("pipe " + from.ComponentName() + "." + from.Name() +
+		" -> " + to.ComponentName() + "." + to.Name())
 }
 
 func walkTestMesh(t *testing.T) *FMesh {

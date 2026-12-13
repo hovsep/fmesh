@@ -8,11 +8,6 @@ type Predicate func(component *Component) bool
 // ResultPredicate is a function that tests whether an ActivationResult matches a condition.
 type ResultPredicate func(result *ActivationResult) bool
 
-// ParentMesh is an interface for a parent mesh.
-type ParentMesh interface {
-	Name() string
-}
-
 // ActivationFunc is the activation function of a component.
 //
 // ctx is the one passed to FMesh.Run, narrowed by the mesh time limit. Pass it

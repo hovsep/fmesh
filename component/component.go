@@ -24,9 +24,11 @@ type Component struct {
 	logger       *slog.Logger
 	customLogger bool // true when the logger was set explicitly and must not be inherited from the mesh
 	state        State
-	parentMesh   ParentMesh
-	hooks        *Hooks
-	plugins      *plugin.Registry[*Component]
+	// owner is the mesh's component collection that holds this component, set
+	// and cleared by its Add and Remove. Nil outside a mesh.
+	owner   *Collection
+	hooks   *Hooks
+	plugins *plugin.Registry[*Component]
 }
 
 // New creates a new component with the given name and options.
@@ -34,8 +36,8 @@ func New(name string, opts ...Option) (*Component, error) {
 	c := &Component{
 		name:        name,
 		meta:        meta.New(),
-		inputPorts:  port.NewCollection(),
-		outputPorts: port.NewCollection(),
+		inputPorts:  port.NewOwningCollection(name),
+		outputPorts: port.NewOwningCollection(name),
 		logger:      newDefaultLogger(name),
 		state:       newState(),
 		hooks:       newHooks(),
@@ -95,38 +97,19 @@ func WithMeta[T meta.Value](key string, value T) Option {
 	}
 }
 
-// ParentMesh returns the component's parent mesh.
-func (c *Component) ParentMesh() ParentMesh {
-	return c.parentMesh
+// MeshName returns the name of the mesh the component belongs to, or "" for a
+// component that belongs to none.
+func (c *Component) MeshName() string {
+	if c.owner == nil {
+		return ""
+	}
+	return c.owner.OwnerName()
 }
 
-// SetParentMesh sets parent mesh.
-func (c *Component) SetParentMesh(parentMesh ParentMesh) *Component {
-	c.parentMesh = parentMesh
-	return c
-}
-
-// Validate checks that the component can be added to a mesh: it has an activation function and owns its ports.
+// Validate checks that the component can be added to a mesh: it has an activation function.
 func (c *Component) Validate() error {
 	if c.f == nil {
 		return errors.New("activation function is not set")
-	}
-
-	if err := c.validatePortParents("input", c.inputPorts); err != nil {
-		return err
-	}
-	return c.validatePortParents("output", c.outputPorts)
-}
-
-func (c *Component) validatePortParents(side string, ports *port.Collection) error {
-	for p := range ports.All() {
-		switch p.ParentComponent() {
-		case nil:
-			return fmt.Errorf("%s port %q has no parent component", side, p.Name())
-		case c:
-		default:
-			return fmt.Errorf("%s port %q has wrong parent component", side, p.Name())
-		}
 	}
 	return nil
 }

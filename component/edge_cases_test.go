@@ -49,42 +49,42 @@ func TestWithIndexedPorts(t *testing.T) {
 	require.ErrorIs(t, err, port.ErrInvalidRangeForIndexedGroup)
 }
 
-func TestComponent_Validate_PortParents(t *testing.T) {
+func TestComponent_PortOwnership(t *testing.T) {
 	noop := WithActivationFunc(func(context.Context, *Component) error { return nil })
-	t.Run("a port attached to two components belongs to the last one", func(t *testing.T) {
-		shared, err := port.NewInput("in")
-		require.NoError(t, err)
-		first, second := mustNew("first", noop), mustNew("second", noop)
-		require.NoError(t, first.AttachInputPorts(shared))
-		require.NoError(t, second.AttachInputPorts(shared))
+	for _, tc := range []struct {
+		side   string
+		newP   func(string, ...port.Option) (*port.Port, error)
+		attach func(*Component, ...*port.Port) error
+	}{
+		{"input", port.NewInput, (*Component).AttachInputPorts},
+		{"output", port.NewOutput, (*Component).AttachOutputPorts},
+	} {
+		t.Run("an "+tc.side+" port belongs to one component at a time", func(t *testing.T) {
+			shared, err := tc.newP("p")
+			require.NoError(t, err)
+			first, second := mustNew("first", noop), mustNew("second", noop)
+			require.NoError(t, tc.attach(first, shared))
 
-		require.ErrorContains(t, first.Validate(), `input port "in" has wrong parent component`)
-		require.NoError(t, second.Validate())
-	})
+			err = tc.attach(second, shared)
+			require.ErrorIs(t, err, port.ErrAlreadyAttached)
+			require.ErrorContains(t, err, `port "p" belongs to "first"`)
+			assert.Equal(t, "first", shared.ComponentName())
+		})
+	}
 
-	t.Run("the same for an output port", func(t *testing.T) {
-		shared, err := port.NewOutput("out")
-		require.NoError(t, err)
-		first, second := mustNew("first", noop), mustNew("second", noop)
-		require.NoError(t, first.AttachOutputPorts(shared))
-		require.NoError(t, second.AttachOutputPorts(shared))
-
-		require.ErrorContains(t, first.Validate(), `output port "out" has wrong parent component`)
-	})
-
-	t.Run("a port added behind the component's back has no parent", func(t *testing.T) {
+	t.Run("a port added through the collection belongs to the component", func(t *testing.T) {
 		in, err := port.NewInput("in")
 		require.NoError(t, err)
-		out, err := port.NewOutput("out")
-		require.NoError(t, err)
-
 		c := mustNew("c", noop)
 		require.NoError(t, c.Inputs().Add(in))
-		require.ErrorContains(t, c.Validate(), `input port "in" has no parent component`)
+		assert.Equal(t, "c", in.ComponentName())
 
-		d := mustNew("d", noop)
-		require.NoError(t, d.Outputs().Add(out))
-		require.ErrorContains(t, d.Validate(), `output port "out" has no parent component`)
+		c.Inputs().Remove("in")
+		assert.Empty(t, in.ComponentName())
+	})
+
+	t.Run("a component outside a mesh has no mesh name", func(t *testing.T) {
+		assert.Empty(t, mustNew("c", noop).MeshName())
 	})
 }
 

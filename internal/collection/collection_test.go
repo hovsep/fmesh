@@ -1,6 +1,7 @@
 package collection
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -234,4 +235,74 @@ func TestKeyed_Predicates(t *testing.T) {
 	assert.False(t, k.Every(isA))
 	assert.Equal(t, 1, k.Count(isA))
 	assert.Equal(t, named("a"), k.Find(isA))
+}
+
+// child is an item with an owner link, as ports and components have.
+type child struct {
+	name  string
+	owner *Keyed[*child]
+}
+
+func (c *child) Name() string { return c.name }
+
+var errOwned = errors.New("owned")
+
+func newOwning(owner string) *Keyed[*child] {
+	var k *Keyed[*child]
+	k = NewOwningKeyed[*child]("child", Ownership[*child]{
+		Owner: owner,
+		OwnerOf: func(c *child) (string, bool) {
+			if c.owner == nil {
+				return "", false
+			}
+			return c.owner.OwnerName(), true
+		},
+		Attach:   func(c *child) { c.owner = k },
+		Detach:   func(c *child) { c.owner = nil },
+		ErrOwned: errOwned,
+	})
+	return k
+}
+
+func TestKeyed_Ownership(t *testing.T) {
+	t.Run("Add attaches and Remove detaches", func(t *testing.T) {
+		k := newOwning("p")
+		a, b := &child{name: "a"}, &child{name: "b"}
+		require.NoError(t, k.Add(a, b))
+		assert.Same(t, k, a.owner)
+		assert.Same(t, k, b.owner)
+		assert.True(t, k.Owning())
+		assert.Equal(t, "p", k.OwnerName())
+
+		k.Remove("a", "missing")
+		assert.Nil(t, a.owner)
+		assert.Same(t, k, b.owner)
+	})
+
+	t.Run("an owned item is refused and nothing is added", func(t *testing.T) {
+		first, second := newOwning("first"), newOwning("second")
+		taken := &child{name: "taken"}
+		require.NoError(t, first.Add(taken))
+
+		free := &child{name: "free"}
+		err := second.Add(free, taken)
+		require.ErrorIs(t, err, errOwned)
+		require.ErrorContains(t, err, `child "taken" belongs to "first"`)
+		assert.Equal(t, 0, second.Len())
+		assert.Nil(t, free.owner, "a failed Add must attach nothing")
+		assert.Same(t, first, taken.owner)
+	})
+
+	t.Run("a view leaves owners alone", func(t *testing.T) {
+		k := newOwning("p")
+		a := &child{name: "a"}
+		require.NoError(t, k.Add(a))
+
+		view := NewKeyed[*child]("child")
+		require.NoError(t, view.Add(a))
+		view.Remove("a")
+		assert.Same(t, k, a.owner)
+		assert.False(t, view.Owning())
+		assert.Empty(t, view.OwnerName())
+	})
 }

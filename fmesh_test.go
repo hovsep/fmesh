@@ -426,7 +426,7 @@ func TestFMesh_AddComponents_RejectedChangesNothing(t *testing.T) {
 		assert.True(t, fm.Components().IsEmpty())
 	})
 
-	t.Run("a rejected component keeps its parent mesh", func(t *testing.T) {
+	t.Run("a rejected component keeps its mesh", func(t *testing.T) {
 		m1, m2 := mustNewFMesh("m1"), mustNewFMesh("m2")
 		c := mustNewComponent("a", component.WithActivationFunc(noOpActivationFunc))
 		require.NoError(t, m1.AddComponents(c))
@@ -434,7 +434,7 @@ func TestFMesh_AddComponents_RejectedChangesNothing(t *testing.T) {
 
 		require.Error(t, m2.AddComponents(c))
 
-		assert.Same(t, m1, c.ParentMesh())
+		assert.Equal(t, "m1", c.MeshName())
 		_, err := m1.Run(t.Context())
 		require.NoError(t, err)
 	})
@@ -998,31 +998,6 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 			wantErr: "",
 		},
 		{
-			name: "component not registered in mesh",
-			getFM: func() *FMesh {
-				fm := mustNewFMesh("fm")
-				c := mustNewComponent("c1", component.WithInputs("in"), component.WithOutputs("out"))
-				// Add component directly without using AddComponents (no parent mesh set)
-				require.NoError(t, fm.components.Add(c))
-				return fm
-			},
-			wantErr: "wrong parent mesh",
-		},
-		{
-			name: "component has invalid parent mesh",
-			getFM: func() *FMesh {
-				fm := mustNewFMesh("fm")
-				otherFm := mustNewFMesh("other")
-				c := mustNewComponent("c1",
-					component.WithInputs("in"),
-					component.WithOutputs("out")).
-					SetParentMesh(otherFm)
-				require.NoError(t, fm.components.Add(c))
-				return fm
-			},
-			wantErr: "wrong parent mesh",
-		},
-		{
 			name: "pipe leads to unregistered port",
 			getFM: func() *FMesh {
 				fm := mustNewFMesh("fm")
@@ -1039,7 +1014,7 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1))
 				return fm
 			},
-			wantErr: "parent component",
+			wantErr: "pipe c1.out -> orphan leads to a port that belongs to no component",
 		},
 		{
 			name: "pipe leads to absent component",
@@ -1060,33 +1035,29 @@ func TestFMesh_validateMeshStructure(t *testing.T) {
 				require.NoError(t, fm.AddComponents(c1)) // Only add c1, not c2
 				return fm
 			},
-			wantErr: "different mesh",
+			wantErr: "pipe c1.out -> c2.in leads to a component that is not in this mesh",
 		},
 		{
-			name: "pipe leads to component with invalid parent mesh",
+			name: "pipe leads to a same-named component of another mesh",
 			getFM: func() *FMesh {
 				fm := mustNewFMesh("fm")
-				otherFm := mustNewFMesh("other")
 				c1 := mustNewComponent("c1",
 					component.WithInputs("in"),
 					component.WithOutputs("out"),
 					component.WithActivationFunc(noOpActivationFunc))
-
-				c2 := mustNewComponent("c2",
+				local := mustNewComponent("c2",
 					component.WithInputs("in"),
-					component.WithActivationFunc(noOpActivationFunc)).
-					SetParentMesh(otherFm) // Wrong parent mesh
+					component.WithActivationFunc(noOpActivationFunc))
+				foreign := mustNewComponent("c2",
+					component.WithInputs("in"),
+					component.WithActivationFunc(noOpActivationFunc))
+				require.NoError(t, mustNewFMesh("other").AddComponents(foreign))
 
-				// Pipe between components
-				require.NoError(t, c1.OutputByName("out").PipeTo(c2.InputByName("in")))
-
-				require.NoError(t, fm.AddComponents(c1))
-
-				require.NoError(t, fm.components.Add(c2))
-
+				require.NoError(t, c1.OutputByName("out").PipeTo(foreign.InputByName("in")))
+				require.NoError(t, fm.AddComponents(c1, local))
 				return fm
 			},
-			wantErr: "different mesh",
+			wantErr: "pipe c1.out -> c2.in leads to a component that is not in this mesh",
 		},
 	}
 
@@ -1221,17 +1192,17 @@ func TestFMesh_Run_ValidatesOnEveryRun(t *testing.T) {
 	_, err := fm.Run(context.Background())
 	require.NoError(t, err)
 
-	// Sneak in an invalid component (wrong parent mesh) after the first run
-	badComponent := mustNewComponent("c2",
+	// Pipe into a component of another mesh after the first run
+	foreign := mustNewComponent("c2",
 		component.WithInputs("in"),
-		component.WithActivationFunc(noOpActivationFunc)).
-		SetParentMesh(mustNewFMesh("other"))
-	require.NoError(t, fm.components.Add(badComponent))
+		component.WithActivationFunc(noOpActivationFunc))
+	require.NoError(t, mustNewFMesh("other").AddComponents(foreign))
+	require.NoError(t, c1.OutputByName("out").PipeTo(foreign.InputByName("in")))
 
 	require.NoError(t, c1.InputByName("in").PutSignals(signal.New("go")))
 	_, err = fm.Run(context.Background())
 	require.Error(t, err)
-	require.ErrorContains(t, err, "wrong parent mesh")
+	require.ErrorContains(t, err, "leads to a component that is not in this mesh")
 }
 
 func TestFMesh_AddComponents_LoggerInheritance(t *testing.T) {
@@ -1260,18 +1231,28 @@ func TestFMesh_WithMetaOption(t *testing.T) {
 	assert.True(t, fm.Meta().ValueIs("version", 2.0))
 }
 
-func TestFMesh_Run_RejectsAnOutputPortStolenByAnotherComponent(t *testing.T) {
-	// A port re-attached elsewhere after AddComponents is caught by the per-run
-	// structure check, which names both the port and the component.
-	c := mustNewComponent("c", component.WithInputs("in"), component.WithOutputs("out"),
-		component.WithActivationFunc(noOpActivationFunc))
+func TestFMesh_AddComponents_RejectsAComponentOfAnotherMesh(t *testing.T) {
+	c := mustNewComponent("c", component.WithActivationFunc(noOpActivationFunc))
+	first, second := mustNewFMesh("first"), mustNewFMesh("second")
+	require.NoError(t, first.AddComponents(c))
+
+	err := second.AddComponents(c)
+	require.ErrorIs(t, err, component.ErrAlreadyInMesh)
+	require.ErrorContains(t, err, `component "c" belongs to "first"`)
+	assert.True(t, second.Components().IsEmpty())
+	assert.Equal(t, "first", c.MeshName())
+}
+
+func TestFMesh_Components_ViewsDoNotChangeTheMesh(t *testing.T) {
+	c := mustNewComponent("c", component.WithActivationFunc(noOpActivationFunc))
 	fm := mustNewFMesh("m")
 	require.NoError(t, fm.AddComponents(c))
-	mustPutSignals(c.InputByName("in"), signal.New(1))
 
-	thief := mustNewComponent("thief", component.WithActivationFunc(noOpActivationFunc))
-	require.NoError(t, thief.AttachOutputPorts(c.OutputByName("out")))
+	view := fm.Components().Filter(func(*component.Component) bool { return true })
+	view.Remove("c")
+	assert.Equal(t, "m", c.MeshName(), "a view must not detach the component")
 
-	_, err := fm.Run(context.Background())
-	require.ErrorContains(t, err, `output port "out" has wrong parent component in component "c"`)
+	fm.Components().Remove("c")
+	assert.Empty(t, c.MeshName(), "removing from the mesh detaches the component")
+	require.NoError(t, mustNewFMesh("other").AddComponents(c))
 }

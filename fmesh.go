@@ -41,7 +41,7 @@ func New(name string, opts ...Option) (*FMesh, error) {
 	fm := &FMesh{
 		name:       name,
 		meta:       meta.New(),
-		components: component.NewCollection(),
+		components: component.NewOwningCollection(name),
 		logger:     newDefaultLogger(name),
 		config:     newDefaultConfig(),
 		hooks:      newHooks(),
@@ -105,8 +105,9 @@ func WithMeta[T meta.Value](key string, value T) Option {
 	}
 }
 
-// AddComponents adds components to the mesh. Returns an error if any component is invalid or has a
-// duplicate name; then no component is added or changed. The OnComponentAdded hooks run after all
+// AddComponents adds components to the mesh. Returns an error if any component is invalid, has a
+// duplicate name or already belongs to a mesh (component.ErrAlreadyInMesh); then no component is
+// added or changed. The OnComponentAdded hooks run after all
 // components are added, for every component even when one fails, and a failing hook leaves them
 // added.
 //
@@ -124,7 +125,6 @@ func (fm *FMesh) AddComponents(components ...*component.Component) error {
 	}
 
 	for _, c := range components {
-		c.SetParentMesh(fm)
 		c.InheritLogger(fm.logger)
 	}
 
