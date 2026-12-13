@@ -13,6 +13,15 @@ one is in progress (another goroutine, or any hook or activation function of the
 waiting from inside the running mesh would deadlock. Released by the first defer `Run` registers,
 so it runs last, after `afterRun` and the runtime info reset, on every return path including panics.
 
+**Structure lock**: the same flag freezes the mesh's structure for the whole `Run`. The mesh's
+component collection is built with `fm.running.Load` as its `locked` func, each component hands its
+own `structureLocked` (owner collection locked?) to its two port collections, and a port asks its
+owner. So adding or removing components or ports, attaching ports and `PipeTo` (either end) fail
+with `ErrStructureLocked` and change nothing, from activations, every mesh hook and other
+goroutines alike. Per mesh: a mesh built and run inside an activation is not locked. Views
+(`NewCollection`, `Filter`, `ByNames`) are never locked. It is a guard, not synchronization: a
+change racing the very start of `Run` from another goroutine is still unsupported.
+
 Steps:
 
 0. **`cleanUpPreviousRun`** — clears all output ports (no signal build-up between runs) and

@@ -61,7 +61,7 @@ func TestCollection_AnyRemoveAndMetadata(t *testing.T) {
 	col := mustNewCollection(mustInput("b"), mustInput("a"))
 	assert.Equal(t, "a", col.First().Name(), "name order, so the answer is stable")
 
-	col.Remove("a")
+	require.NoError(t, col.Remove("a"))
 	assert.Nil(t, col.ByName("a"))
 	assert.Equal(t, 1, col.Len())
 

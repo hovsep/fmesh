@@ -3,6 +3,7 @@
 package collection
 
 import (
+	"errors"
 	"fmt"
 	"iter"
 	"slices"
@@ -115,6 +116,10 @@ func AppendItems[T any](s *Slice[T], items ...T) {
 	s.items = append(s.items, items...)
 }
 
+// ErrLocked is returned when an owning collection is changed while its owner's
+// mesh runs. The fmesh package exports it as ErrStructureLocked.
+var ErrLocked = errors.New("mesh structure is locked while the mesh runs")
+
 // Named is an element a Keyed collection can index.
 type Named interface {
 	Name() string
@@ -150,6 +155,9 @@ type Ownership[T any] struct {
 	Detach func(T)
 	// ErrOwned is the sentinel Add wraps when an item already has an owner.
 	ErrOwned error
+	// Locked reports whether the owner's structure is frozen; Add and Remove
+	// then fail with ErrLocked. Nil means never locked.
+	Locked func() bool
 }
 
 // NewKeyed creates an empty collection whose error messages call elements kind.
@@ -174,6 +182,12 @@ func IsOwning[T Named](k *Keyed[T]) bool {
 	return k.owner != nil
 }
 
+// Locked reports whether the collection cannot change now, because the mesh it
+// belongs to is running. A collection that owns nothing is never locked.
+func (k *Keyed[T]) Locked() bool {
+	return k.own != nil && k.own.Locked != nil && k.own.Locked()
+}
+
 // OwnerName returns the name of the collection's owner, or "" for a
 // collection that owns nothing. A function for the same reason as IsOwning.
 func OwnerName[T Named](k *Keyed[T]) string {
@@ -194,12 +208,15 @@ func (k *Keyed[T]) ByName(name string) T {
 
 // Add adds items and returns an error on a name conflict, with the collection
 // or within items, or, for an owning collection, on an item that already has an
-// owner. On error nothing is added.
+// owner or while the collection is locked. On error nothing is added.
 //
 // The new items are merged into the sorted list in one pass, so adding n items
 // at once costs O(n log n), not a re-sort per item. The list is replaced, never
 // changed in place: a traversal already ranging over it keeps its snapshot.
 func (k *Keyed[T]) Add(items ...T) error {
+	if len(items) > 0 && k.Locked() {
+		return fmt.Errorf("%w: cannot add %s %q to %q", ErrLocked, k.kind, items[0].Name(), k.own.Owner)
+	}
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
 		_, exists := k.byName[item.Name()]
@@ -240,8 +257,12 @@ func (k *Keyed[T]) Add(items ...T) error {
 }
 
 // Remove deletes items by name. Names that match nothing are ignored. An owning
-// collection detaches the items it removes.
-func (k *Keyed[T]) Remove(names ...string) {
+// collection detaches the items it removes, and fails with ErrLocked, removing
+// nothing, while it is locked.
+func (k *Keyed[T]) Remove(names ...string) error {
+	if len(names) > 0 && k.Locked() {
+		return fmt.Errorf("%w: cannot remove %s %q from %q", ErrLocked, k.kind, names[0], k.own.Owner)
+	}
 	for _, name := range names {
 		item, ok := k.byName[name]
 		if !ok {
@@ -256,6 +277,7 @@ func (k *Keyed[T]) Remove(names ...string) {
 		_, kept := k.byName[item.Name()]
 		return !kept
 	})
+	return nil
 }
 
 // Len returns the number of items.

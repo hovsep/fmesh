@@ -56,7 +56,11 @@ func NewCollection() *Collection {
 // of the component named owner: Add attaches each port to it and fails with
 // ErrAlreadyAttached for a port another component holds, Remove detaches.
 // A component builds its inputs and outputs with it.
-func NewOwningCollection(owner string) *Collection {
+//
+// locked reports whether the component's mesh is running. While it is, Add,
+// Remove and PipeTo on the ports fail with an error wrapping
+// fmesh.ErrStructureLocked. A nil locked means never locked.
+func NewOwningCollection(owner string, locked func() bool) *Collection {
 	c := &Collection{meta: meta.New()}
 	c.keyedPorts = collection.NewOwningKeyed[*Port]("port", collection.Ownership[*Port]{
 		Name: owner,
@@ -69,6 +73,7 @@ func NewOwningCollection(owner string) *Collection {
 		Attach:   c.attach,
 		Detach:   c.detach,
 		ErrOwned: ErrAlreadyAttached,
+		Locked:   locked,
 	})
 	return c
 }
@@ -130,7 +135,8 @@ func (c *Collection) SignalsCount() int {
 }
 
 // Add adds ports and returns an error on a name conflict, or for an owning
-// collection on a port another component holds; on error nothing is added.
+// collection on a port another component holds or while its mesh runs
+// (fmesh.ErrStructureLocked); on error nothing is added.
 func (c *Collection) Add(ports ...*Port) error {
 	if err := c.keyedPorts.Add(ports...); err != nil {
 		return err
@@ -139,12 +145,15 @@ func (c *Collection) Add(ports ...*Port) error {
 	return nil
 }
 
-// Remove deletes ports by name and returns the collection. An owning
-// collection detaches the removed ports, which then belong to no component.
-func (c *Collection) Remove(names ...string) *Collection {
-	c.keyedPorts.Remove(names...)
+// Remove deletes ports by name. Names that match nothing are ignored. An owning
+// collection detaches the removed ports, which then belong to no component, and
+// while its mesh runs fails with fmesh.ErrStructureLocked, removing nothing.
+func (c *Collection) Remove(names ...string) error {
+	if err := c.keyedPorts.Remove(names...); err != nil {
+		return err
+	}
 	c.recount()
-	return c
+	return nil
 }
 
 // Signals returns all signals of all ports in the collection.

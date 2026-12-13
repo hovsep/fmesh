@@ -1249,10 +1249,10 @@ func TestFMesh_Components_ViewsDoNotChangeTheMesh(t *testing.T) {
 	require.NoError(t, fm.AddComponents(c))
 
 	view := fm.Components().Filter(func(*component.Component) bool { return true })
-	view.Remove("c")
+	require.NoError(t, view.Remove("c"))
 	assert.Equal(t, "m", c.MeshName(), "a view must not detach the component")
 
-	fm.Components().Remove("c")
+	require.NoError(t, fm.Components().Remove("c"))
 	assert.Empty(t, c.MeshName(), "removing from the mesh detaches the component")
 	require.NoError(t, mustNewFMesh("other").AddComponents(c))
 }

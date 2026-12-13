@@ -2,6 +2,7 @@ package fmesh
 
 import (
 	"errors"
+	"github.com/hovsep/fmesh/internal/collection"
 )
 
 // ErrorHandlingStrategy defines the strategy for handling errors in run-time.
@@ -51,4 +52,9 @@ var (
 	// on another goroutine or further up the same call stack (a hook or an
 	// activation function calling Run on its own mesh).
 	ErrAlreadyRunning = errors.New("mesh is already running")
+	// ErrStructureLocked is returned by every call that changes the structure of
+	// a mesh while its Run is in progress, from BeforeRun to AfterRun: adding or
+	// removing components and ports, and piping. Change the mesh before Run or
+	// between runs. It is the same error the port and component packages return.
+	ErrStructureLocked = collection.ErrLocked
 )
