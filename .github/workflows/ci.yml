@@ -38,8 +38,9 @@ jobs:
       - name: Run tests
         run: make ci-test
 
-      # Coverage is measured but not published to a third party. The profile is
-      # kept as a build artifact so the number for any run stays retrievable:
+      # Coverage is not published to a third party. main's report goes to
+      # GitHub Pages through coverage.yml; for any other run the profile is
+      # kept as a build artifact, so the number stays retrievable:
       # download it and run `go tool cover -func=coverage.out`, or `-html` for
       # the annotated source. `make cover` does the same locally.
       - name: Upload coverage profile

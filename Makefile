@@ -34,6 +34,10 @@ ci-test:
 cover-html: cover
 	go tool cover -html=coverage.out
 
+# The coverage site the Coverage workflow publishes to GitHub Pages, in _site/.
+cover-site: cover
+	.github/scripts/coverage-site.sh coverage.out _site
+
 fmt-check:
 	@unformatted=$$(gofmt -l .); \
 	if [ -n "$$unformatted" ]; then echo "These files need gofmt:"; echo "$$unformatted"; exit 1; fi

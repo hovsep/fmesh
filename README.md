@@ -5,6 +5,7 @@
 	
 [![CI](https://img.shields.io/github/actions/workflow/status/hovsep/fmesh/ci.yml?branch=main&label=CI)](https://github.com/hovsep/fmesh/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/hovsep/fmesh.svg)](https://pkg.go.dev/github.com/hovsep/fmesh)
+[![Coverage](https://hovsep.github.io/fmesh/coverage.svg)](https://hovsep.github.io/fmesh/)
 [![Latest Release](https://img.shields.io/github/v/release/hovsep/fmesh)](https://github.com/hovsep/fmesh/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 </div>
