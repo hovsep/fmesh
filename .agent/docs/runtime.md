@@ -293,7 +293,7 @@ complexity classes are what lasts.
 
 ## Component state
 
-`component.State` (`map[string]any`) persists across cycles and `Run`s. Only `ResetState()` or
+`component.State` (values map plus optional store, one field on Component) persists across cycles and `Run`s. Only `ResetState()` or
 `WithInitialState` resets it. It needs no locks: a component activates at most once per cycle, in
 one goroutine.
 
@@ -301,3 +301,12 @@ API: `Has`, `Get`, `GetOrDefault`, `Set`, `SetIfAbsent`, `Upsert` (creates if mi
 (only if present), `UpdateAndGet`, `Delete`, and the generic `GetTyped[T](key)` (error on a missing
 key or wrong type). There is deliberately no panicking `Must` twin — return the error from the
 activation function.
+
+State store (`component/statestore.go`, contract in `statestore/`): opt-in write-back, set by
+`component.WithStateStore` / `SetStateStore` or `fmesh.WithStateStore` (applied in `AddComponents`
+to components without one). `activate` loads before BeforeActivation, once per scope (reload
+after a move to another mesh; keys missing from the store are saved at load; failure →
+`ActivationCodeStateFailed`, function skipped), and `settleState` runs after AfterActivation:
+commit on OK/waiting with `context.WithoutCancel`, roll back otherwise or on a failed save.
+`runActivationFunc` restores the encoded state between retry attempts, keeping the Go values of
+keys that still hold their snapshot value. `State` holds a `volatile` map (live working copy) and a `stateBackend`: `volatileBackend` (default, also set by `statestore.Noop{}`) does nothing and encodes nothing; `*stateSync` writes back to a store.

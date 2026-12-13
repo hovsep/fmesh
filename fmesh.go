@@ -27,9 +27,10 @@ type FMesh struct {
 	config      config
 	hooks       *Hooks
 	plugins     plugin.Registry[*FMesh]
-	livelock    livelockDetector // per run; reset by cleanUpPreviousRun
-	inbox       <-chan Inbound   // per run; nil once closed, so it is not read again
-	running     atomic.Bool      // set for the whole of Run; see ErrAlreadyRunning
+	livelock    livelockDetector  // per run; reset by cleanUpPreviousRun
+	inbox       <-chan Inbound    // per run; nil once closed, so it is not read again
+	running     atomic.Bool       // set for the whole of Run; see ErrAlreadyRunning
+	stateStore  *stateStoreConfig // nil unless WithStateStore
 
 	// Per-cycle scratch, reused so a cycle does not allocate them: the components
 	// ready to activate, and one result slot per component in name order.
@@ -123,6 +124,16 @@ func (fm *FMesh) AddComponents(components ...*component.Component) error {
 
 	if err := fm.components.Add(components...); err != nil {
 		return fmt.Errorf("failed to add components to mesh: %w", err)
+	}
+
+	if fm.stateStore != nil {
+		for _, c := range components {
+			if !c.HasStateStore() {
+				if err := c.SetStateStore(fm.stateStore.store, fm.stateStore.opts...); err != nil {
+					return fmt.Errorf("failed to add component %q: %w", c.Name(), err)
+				}
+			}
+		}
 	}
 
 	for _, c := range components {
