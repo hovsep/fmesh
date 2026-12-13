@@ -147,6 +147,31 @@ func (p *Port) unpipe(destPorts []*Port) error {
 	return errors.Join(hookErrs...)
 }
 
+// lockedPeer returns a port at the far end of one of p's pipes whose mesh is
+// running, or nil.
+func (p *Port) lockedPeer() *Port {
+	for _, other := range p.pipes.raw() {
+		if other.locked() {
+			return other
+		}
+	}
+	return nil
+}
+
+// dropPipes removes every pipe into or out of p, from both ends. The only
+// errors it returns come from unpipe hooks: callers check the lock first.
+func (p *Port) dropPipes() error {
+	others := slices.Clone(p.pipes.raw())
+	if p.IsOutput() {
+		return p.Unpipe(others...)
+	}
+	var errs []error
+	for _, src := range others {
+		errs = append(errs, src.Unpipe(p))
+	}
+	return errors.Join(errs...)
+}
+
 // removeFirst returns ports without the first occurrence of target, in a new
 // slice: a traversal of the old one keeps its snapshot. Ports without target
 // come back unchanged.

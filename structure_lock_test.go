@@ -89,6 +89,10 @@ var structureChanges = []struct {
 	}},
 	{"Inputs().Add", func(f *lockFixture) error { return f.a.Inputs().Add(mustPort(port.NewInput("extra"))) }},
 	{"Inputs().Remove", func(f *lockFixture) error { return f.a.Inputs().Remove("in") }},
+	{"RemoveInputs", func(f *lockFixture) error { return f.a.RemoveInputs("in") }},
+	{"RemoveOutputs", func(f *lockFixture) error { return f.a.RemoveOutputs("out") }},
+	{"DetachInputPorts", func(f *lockFixture) error { return f.a.DetachInputPorts(f.a.InputByName("in")) }},
+	{"DetachOutputPorts", func(f *lockFixture) error { return f.a.DetachOutputPorts(f.a.OutputByName("out")) }},
 	{"Outputs().Remove", func(f *lockFixture) error { return f.a.Outputs().Remove("out") }},
 	{"PipeTo from the mesh", func(f *lockFixture) error {
 		return f.a.OutputByName("out").PipeTo(f.a.InputByName("in"))
@@ -287,4 +291,26 @@ func TestUnpipe_BetweenRuns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, bActivations, "b gets nothing once unpiped")
 	assert.Equal(t, 2, ri.Cycles.Len(), "a, then the empty cycle that stops the run")
+}
+
+func TestRemovePorts_BetweenRuns(t *testing.T) {
+	// Run, remove the piped input, run again: the mesh is valid and b gets nothing.
+	var bActivations int
+	fm := mustMesh(t, "m")
+	a := mustComponent(t, "a", func(_ context.Context, this *component.Component) error {
+		return this.OutputByName("out").PutPayloads(1)
+	})
+	b := mustComponent(t, "b", func(context.Context, *component.Component) error { bActivations++; return nil })
+	require.NoError(t, fm.AddComponents(a, b))
+	require.NoError(t, a.OutputByName("out").PipeTo(b.InputByName("in")))
+	require.NoError(t, a.InputByName("in").PutPayloads(1))
+	_, err := fm.Run(context.Background())
+	require.NoError(t, err)
+
+	require.NoError(t, b.RemoveInputs("in"))
+	require.NoError(t, b.AddInputs("in"))
+	require.NoError(t, a.InputByName("in").PutPayloads(1))
+	_, err = fm.Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 1, bActivations, "the new port has no pipe")
 }

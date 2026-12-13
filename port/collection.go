@@ -1,6 +1,8 @@
 package port
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"sync/atomic"
 
@@ -145,14 +147,43 @@ func (c *Collection) Add(ports ...*Port) error {
 	return nil
 }
 
-// Remove deletes ports by name. Names that match nothing are ignored. An owning
-// collection detaches the removed ports, which then belong to no component, and
-// while its mesh runs fails with fmesh.ErrStructureLocked, removing nothing.
+// Remove deletes ports by name. Names that match nothing are ignored.
+//
+// An owning collection also unpipes every pipe into or out of a removed port
+// (their unpipe hooks run, and their errors are joined and returned once the
+// ports are removed) and detaches the port, which then belongs to no component
+// and keeps its signals. While its mesh runs it fails with
+// fmesh.ErrStructureLocked, removing nothing. A view only forgets the ports.
 func (c *Collection) Remove(names ...string) error {
+	if !collection.IsOwning(c.keyedPorts) {
+		return c.keyedPorts.Remove(names...)
+	}
+	if c.locked() && len(names) > 0 {
+		return c.keyedPorts.Remove(names...) // reports the lock
+	}
+	// A pipe to a running mesh cannot be taken down, so check every far end
+	// before touching anything.
+	for _, name := range names {
+		if p := c.ByName(name); p != nil {
+			if far := p.lockedPeer(); far != nil {
+				return fmt.Errorf("%w: cannot remove port %q: it is piped to %s.%s",
+					collection.ErrLocked, name, far.ComponentName(), far.Name())
+			}
+		}
+	}
+	var unpipeErrs []error
+	for _, name := range names {
+		if p := c.ByName(name); p != nil {
+			unpipeErrs = append(unpipeErrs, p.dropPipes())
+		}
+	}
 	if err := c.keyedPorts.Remove(names...); err != nil {
 		return err
 	}
 	c.recount()
+	if err := errors.Join(unpipeErrs...); err != nil {
+		return fmt.Errorf("ports removed, but an unpipe hook failed: %w", err)
+	}
 	return nil
 }
 
