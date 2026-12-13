@@ -83,5 +83,5 @@ func (c *Collection) ownerName() string {
 
 // locked reports whether the collection's mesh is running.
 func (c *Collection) locked() bool {
-	return collection.Locked(c.keyedComponents)
+	return collection.IsLocked(c.keyedComponents)
 }
