@@ -304,7 +304,8 @@ func (p *Port) HasSignals() bool {
 	return !p.Signals().IsEmpty()
 }
 
-// HasPipes says whether a port has outbound pipes.
+// HasPipes says whether a port has pipes: destinations for an output, sources
+// for an input.
 func (p *Port) HasPipes() bool {
 	return !p.Pipes().IsEmpty()
 }
@@ -327,13 +328,12 @@ func (p *Port) PipeTo(destPorts ...*Port) error {
 		}
 	}
 	for _, destPort := range destPorts {
-		index, destIndex := p.pipes.Len(), destPort.pipes.Len()
 		p.pipes.add(destPort)
 		destPort.pipes.add(p)
 
 		if err := p.triggerPipeHooks(destPort); err != nil {
-			p.pipes.setPorts(slices.Delete(p.pipes.raw(), index, index+1))
-			destPort.pipes.setPorts(slices.Delete(destPort.pipes.raw(), destIndex, destIndex+1))
+			p.pipes.removeLast(destPort)
+			destPort.pipes.removeLast(p)
 			return err
 		}
 	}
