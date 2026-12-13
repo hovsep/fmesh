@@ -186,7 +186,7 @@ func IsOwning[T Named](k *Keyed[T]) bool {
 // belongs to is running. A collection that owns nothing is never locked. A
 // function for the same reason as Owning.
 func IsLocked[T Named](k *Keyed[T]) bool {
-	return k.own != nil && k.own.Locked != nil && k.own.Locked()
+	return k.owner != nil && k.owner.Locked != nil && k.owner.Locked()
 }
 
 // OwnerName returns the name of the collection's owner, or "" for a
@@ -216,7 +216,7 @@ func (k *Keyed[T]) ByName(name string) T {
 // changed in place: a traversal already ranging over it keeps its snapshot.
 func (k *Keyed[T]) Add(items ...T) error {
 	if len(items) > 0 && IsLocked(k) {
-		return fmt.Errorf("%w: cannot add %s %q to %q", ErrLocked, k.kind, items[0].Name(), k.own.Owner)
+		return fmt.Errorf("%w: cannot add %s %q to %q", ErrLocked, k.kind, items[0].Name(), k.owner.Name)
 	}
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
@@ -262,7 +262,7 @@ func (k *Keyed[T]) Add(items ...T) error {
 // nothing, while it is locked.
 func (k *Keyed[T]) Remove(names ...string) error {
 	if len(names) > 0 && IsLocked(k) {
-		return fmt.Errorf("%w: cannot remove %s %q from %q", ErrLocked, k.kind, names[0], k.own.Owner)
+		return fmt.Errorf("%w: cannot remove %s %q from %q", ErrLocked, k.kind, names[0], k.owner.Name)
 	}
 	for _, name := range names {
 		item, ok := k.byName[name]
