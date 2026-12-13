@@ -89,7 +89,7 @@ func TestComponent_PortOwnership(t *testing.T) {
 }
 
 func TestCollection_AnyAndMetadata(t *testing.T) {
-	col := NewCollection()
+	col := NewCollection("c", nil)
 	assert.Nil(t, col.First(), "empty collection has nothing to return")
 
 	require.NoError(t, col.Add(mustNew("b"), mustNew("a")))

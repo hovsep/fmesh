@@ -12,7 +12,7 @@ import (
 // collection.Keyed.All.
 func benchmarkCollection(b *testing.B, portCount int) *Collection {
 	b.Helper()
-	c := NewCollection()
+	c := NewCollection("c", nil)
 	for i := range portCount {
 		p, err := NewInput(fmt.Sprintf("port_%03d", i))
 		if err != nil {

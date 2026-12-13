@@ -12,7 +12,7 @@ import (
 
 // mustNewCollection is a test helper that creates a collection from ports, panicking on error.
 func mustNewCollection(ports ...*Port) *Collection {
-	c := NewCollection()
+	c := NewCollection("c", nil)
 	if err := c.Add(ports...); err != nil {
 		panic(err)
 	}
@@ -194,7 +194,7 @@ func TestCollection_Add(t *testing.T) {
 	}{
 		{
 			name:       "adding nothing to empty collection",
-			collection: NewCollection(),
+			collection: NewCollection("c", nil),
 			args: args{
 				ports: nil,
 			},
@@ -204,7 +204,7 @@ func TestCollection_Add(t *testing.T) {
 		},
 		{
 			name:       "adding to empty collection",
-			collection: NewCollection(),
+			collection: NewCollection("c", nil),
 			args: args{
 				ports: slices.Collect(newOutputGroup("p1", "p2").All()),
 			},
@@ -243,7 +243,7 @@ func TestCollection_Signals(t *testing.T) {
 	}{
 		{
 			name:       "empty collection",
-			collection: NewCollection(),
+			collection: NewCollection("c", nil),
 			want:       signal.NewGroup(),
 		},
 		{

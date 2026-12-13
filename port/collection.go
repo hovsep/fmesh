@@ -21,16 +21,17 @@ type keyedPorts = collection.Keyed[*Port]
 // Every traversal goes in port-name order — map order would leak into flush and
 // Signals() results and break run determinism.
 //
-// A component's two sides are owning collections (NewOwningCollection): a port
-// in one points back at it, which is how a port knows its component. A port
-// belongs to one component side at a time. Every other collection is a view
-// (NewCollection, ByNames, Filter) and leaves its ports' owner alone.
+// A collection owns its ports on behalf of one component: a port in it points
+// back at it, which is how a port knows its component, and a port belongs to
+// one collection at a time. A component's inputs and outputs are its two
+// collections. A selection (ByNames, Filter) is a read-only *Group and leaves
+// the ports' owner alone.
 //
 // A component's input collection keeps signal counters that its ports update
 // on every change, so AnyHasSignals, AllHaveSignals and SignalsCount answer
 // without walking the ports: the run loop asks them of every component in every
-// cycle. Every other collection computes by iteration: outputs (written
-// concurrently by activations, and not polled per cycle) and views.
+// cycle. An output collection computes by iteration: its ports are written
+// concurrently by activations, and it is not polled per cycle.
 type Collection struct {
 	*keyedPorts
 	meta *meta.Meta
@@ -45,26 +46,17 @@ type Collection struct {
 	signalsTotal  atomic.Int64 // signals across attached ports
 }
 
-// NewCollection creates an empty collection that does not own its ports: adding
-// a port to it does not change the component the port belongs to.
-func NewCollection() *Collection {
-	return &Collection{
-		keyedPorts: collection.NewKeyed[*Port]("port"),
-		meta:       meta.New(),
-	}
-}
-
-// NewOwningCollection creates an empty collection that owns its ports on behalf
-// of the component named owner: Add attaches each port to it and fails with
-// ErrAlreadyAttached for a port another component holds, Remove detaches.
+// NewCollection creates an empty collection that owns its ports on behalf of
+// the component named owner: Add attaches each port to it and fails with
+// ErrAlreadyAttached for a port another collection holds, Remove detaches.
 // A component builds its inputs and outputs with it.
 //
 // locked reports whether the component's mesh is running. While it is, Add,
 // Remove and PipeTo on the ports fail with an error wrapping
 // fmesh.ErrStructureLocked. A nil locked means never locked.
-func NewOwningCollection(owner string, locked func() bool) *Collection {
+func NewCollection(owner string, locked func() bool) *Collection {
 	c := &Collection{meta: meta.New()}
-	c.keyedPorts = collection.NewOwningKeyed[*Port]("port", collection.Ownership[*Port]{
+	c.keyedPorts = collection.NewKeyed[*Port]("port", collection.Ownership[*Port]{
 		Name: owner,
 		OwnerOf: func(p *Port) (string, bool) {
 			if p.owner == nil {
@@ -83,11 +75,10 @@ func NewOwningCollection(owner string, locked func() bool) *Collection {
 // Meta returns the collection's own metadata store.
 func (c *Collection) Meta() *meta.Meta { return c.meta }
 
-// ByNames retrieves a subset of ports by their names, returning a new collection.
-// Names that match no port are skipped, which makes the result vacuously ready.
-// Duplicated names collapse to one lookup, because the batched Add rejects a repeated name and would add none of
-// them.
-func (c *Collection) ByNames(names ...string) *Collection {
+// ByNames returns the ports with the given names as a read-only group, in the
+// order the names are given. Names that match no port are skipped, which makes
+// the result vacuously ready, and a name given twice counts once.
+func (c *Collection) ByNames(names ...string) *Group {
 	matched := make([]*Port, 0, len(names))
 	seen := make(map[string]bool, len(names))
 	for _, name := range names {
@@ -99,9 +90,7 @@ func (c *Collection) ByNames(names ...string) *Collection {
 			matched = append(matched, p)
 		}
 	}
-	selected := NewCollection()
-	_ = selected.Add(matched...) // deduped above, taken from one collection — no conflict possible
-	return selected
+	return newGroup().setPorts(matched)
 }
 
 // AnyHasSignals returns true if at least one port in collection has signals.
@@ -136,8 +125,8 @@ func (c *Collection) SignalsCount() int {
 	return total
 }
 
-// Add adds ports and returns an error on a name conflict, or for an owning
-// collection on a port another component holds or while its mesh runs
+// Add adds ports and returns an error on a name conflict, on a port another
+// component holds, or while the mesh runs
 // (fmesh.ErrStructureLocked); on error nothing is added.
 func (c *Collection) Add(ports ...*Port) error {
 	if err := c.keyedPorts.Add(ports...); err != nil {
@@ -149,15 +138,11 @@ func (c *Collection) Add(ports ...*Port) error {
 
 // Remove deletes ports by name. Names that match nothing are ignored.
 //
-// An owning collection also unpipes every pipe into or out of a removed port
-// (their unpipe hooks run, and their errors are joined and returned once the
-// ports are removed) and detaches the port, which then belongs to no component
-// and keeps its signals. While its mesh runs it fails with
-// fmesh.ErrStructureLocked, removing nothing. A view only forgets the ports.
+// It unpipes every pipe into or out of a removed port (their unpipe hooks run,
+// and their errors are joined and returned once the ports are removed) and
+// detaches the port, which then belongs to no component and keeps its signals.
+// While its mesh runs it fails with fmesh.ErrStructureLocked, removing nothing.
 func (c *Collection) Remove(names ...string) error {
-	if !collection.IsOwning(c.keyedPorts) {
-		return c.keyedPorts.Remove(names...)
-	}
 	if c.locked() && len(names) > 0 {
 		return c.keyedPorts.Remove(names...) // reports the lock
 	}
@@ -196,17 +181,16 @@ func (c *Collection) Signals() *signal.Group {
 	return signal.NewGroup().With(signals...)
 }
 
-// Filter returns a new collection containing only ports that match the predicate.
-func (c *Collection) Filter(predicate Predicate) *Collection {
+// Filter returns the ports that match the predicate as a read-only group, in
+// name order.
+func (c *Collection) Filter(predicate Predicate) *Group {
 	matched := make([]*Port, 0, c.Len())
 	for port := range c.All() {
 		if predicate(port) {
 			matched = append(matched, port)
 		}
 	}
-	filtered := NewCollection()
-	_ = filtered.Add(matched...) // ports come from existing collection — names are unique by construction
-	return filtered
+	return newGroup().setPorts(matched)
 }
 
 // recount sets counting after a membership or attachment change.
@@ -246,8 +230,7 @@ func (c *Collection) track(before, after int) {
 	}
 }
 
-// ownerName returns the name of the component that owns the collection, or ""
-// for a view.
+// ownerName returns the name of the component that owns the collection.
 func (c *Collection) ownerName() string {
 	return collection.OwnerName(c.keyedPorts)
 }

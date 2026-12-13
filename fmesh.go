@@ -48,7 +48,7 @@ func New(name string, opts ...Option) (*FMesh, error) {
 		plugins: plugin.NewRegistry[*FMesh](),
 	}
 	// The structure is frozen for as long as Run is in progress.
-	fm.components = component.NewOwningCollection(name, fm.running.Load)
+	fm.components = component.NewCollection(name, fm.running.Load)
 	for _, opt := range opts {
 		if err := opt(fm); err != nil {
 			return nil, fmt.Errorf("fmesh %q option failed: %w", name, err)

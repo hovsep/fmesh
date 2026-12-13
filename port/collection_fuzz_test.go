@@ -9,7 +9,7 @@ import (
 // names made it in; a duplicate must fail Add without corrupting the collection.
 func buildFuzzCollection(t *testing.T, names []string) (c *Collection, known map[string]bool) {
 	t.Helper()
-	collection := NewCollection()
+	collection := NewCollection("c", nil)
 	known = make(map[string]bool, len(names))
 	for _, name := range names {
 		p, err := NewOutput(name)

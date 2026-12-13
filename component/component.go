@@ -42,8 +42,8 @@ func New(name string, opts ...Option) (*Component, error) {
 		hooks:   newHooks(),
 		plugins: plugin.NewRegistry[*Component](),
 	}
-	c.inputPorts = port.NewOwningCollection(name, c.structureLocked)
-	c.outputPorts = port.NewOwningCollection(name, c.structureLocked)
+	c.inputPorts = port.NewCollection(name, c.structureLocked)
+	c.outputPorts = port.NewCollection(name, c.structureLocked)
 
 	for _, opt := range opts {
 		if err := opt(c); err != nil {
@@ -104,7 +104,7 @@ func (c *Component) structureLocked() bool {
 	return c.owner != nil && c.owner.locked()
 }
 
-// detachFromMesh is the owning collection's Detach: the component belongs to no
+// detachFromMesh is the collection's Detach: the component belongs to no
 // mesh and goes back to its own logger unless it has a custom one.
 func (c *Component) detachFromMesh() {
 	c.owner = nil
