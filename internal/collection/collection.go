@@ -182,10 +182,10 @@ func IsOwning[T Named](k *Keyed[T]) bool {
 	return k.owner != nil
 }
 
-// Locked reports whether the collection cannot change now, because the mesh it
+// IsLocked reports whether the collection cannot change now, because the mesh it
 // belongs to is running. A collection that owns nothing is never locked. A
 // function for the same reason as Owning.
-func Locked[T Named](k *Keyed[T]) bool {
+func IsLocked[T Named](k *Keyed[T]) bool {
 	return k.own != nil && k.own.Locked != nil && k.own.Locked()
 }
 
@@ -215,7 +215,7 @@ func (k *Keyed[T]) ByName(name string) T {
 // at once costs O(n log n), not a re-sort per item. The list is replaced, never
 // changed in place: a traversal already ranging over it keeps its snapshot.
 func (k *Keyed[T]) Add(items ...T) error {
-	if len(items) > 0 && Locked(k) {
+	if len(items) > 0 && IsLocked(k) {
 		return fmt.Errorf("%w: cannot add %s %q to %q", ErrLocked, k.kind, items[0].Name(), k.own.Owner)
 	}
 	seen := make(map[string]struct{}, len(items))
@@ -261,7 +261,7 @@ func (k *Keyed[T]) Add(items ...T) error {
 // collection detaches the items it removes, and fails with ErrLocked, removing
 // nothing, while it is locked.
 func (k *Keyed[T]) Remove(names ...string) error {
-	if len(names) > 0 && Locked(k) {
+	if len(names) > 0 && IsLocked(k) {
 		return fmt.Errorf("%w: cannot remove %s %q from %q", ErrLocked, k.kind, names[0], k.own.Owner)
 	}
 	for _, name := range names {
