@@ -7,12 +7,10 @@ import (
 	"slices"
 )
 
-// Value is the set of types a Meta entry can hold: string, bool, every Go
-// integer and float type, and named types built on them, such as
-// `type Celsius float64`. An entry reads back only as the type it was written
-// with: Set("n", 3) stores an int, so read it with Value[int], not
-// Value[int64] or Value[float64]; Set("t", Celsius(36.6)) reads back with
-// Value[Celsius], not Value[float64].
+// Value is the set of types a Meta entry can hold: string, bool, every integer
+// and float type, and named types built on them. An entry reads back only as
+// the type it was written with: Set("n", 3) stores an int, so Value[int64]
+// misses it.
 type Value interface {
 	cmp.Ordered | ~bool
 }

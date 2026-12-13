@@ -5,8 +5,7 @@ import (
 	"github.com/hovsep/fmesh/meta"
 )
 
-// cycleSlice hides the embedded field name so it cannot be reached or
-// reassigned from outside; only the base's exported read methods promote.
+// cycleSlice is a lowercase alias, so the embedded field stays unexported.
 type cycleSlice = collection.Slice[*Cycle]
 
 // Group contains multiple activation cycles.
@@ -32,10 +31,8 @@ func (g *Group) replace(items []*Cycle) { collection.SetItems(&g.cycleSlice, ite
 // Meta returns the group's own metadata store.
 func (g *Group) Meta() *meta.Meta { return g.meta }
 
-// SetLenLimit caps how many cycles the group retains and returns the group.
-// A limit of 0 (or negative) means unlimited. When an Add pushes the group past
-// the limit, the oldest cycles are evicted; the limit is also applied
-// immediately if the group already exceeds it.
+// SetLenLimit caps how many cycles the group retains, evicting the oldest, and
+// returns the group. A limit of 0 or less means unlimited.
 func (g *Group) SetLenLimit(limit int) *Group {
 	if limit < 0 {
 		limit = 0
@@ -75,8 +72,7 @@ func (g *Group) evictExcess() {
 	g.replace(cycles[excess:])
 }
 
-// derive returns an empty group carrying the receiver's length limit. Like every
-// other Filter result, it starts with empty metadata.
+// derive returns an empty group with the receiver's length limit.
 func (g *Group) derive() *Group {
 	derived := NewGroup()
 	derived.lenLimit = g.lenLimit
