@@ -18,4 +18,6 @@ var (
 	// ErrAlreadyAttached is returned when a port that belongs to a component is
 	// added to another one. A port belongs to one component at a time.
 	ErrAlreadyAttached = errors.New("port already belongs to a component")
+	// ErrNotPiped is returned by Unpipe for a destination the port has no pipe to.
+	ErrNotPiped = errors.New("ports are not piped")
 )

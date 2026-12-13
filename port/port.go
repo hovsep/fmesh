@@ -359,6 +359,70 @@ func (p *Port) triggerPipeHooks(destPort *Port) error {
 	return nil
 }
 
+// Unpipe removes one pipe from this port to each destination: the reverse of
+// PipeTo, so a pair piped twice needs two Unpipe calls. Every destination is
+// checked first, and on ErrNotPiped, a wrong direction or a nil port nothing
+// is removed. While the mesh of either end runs it fails with
+// fmesh.ErrStructureLocked.
+//
+// OnOutboundUnpipe on this port and OnInboundUnpipe on the destination run
+// after each removal, as observers: their errors are joined and returned, and
+// the pipes stay removed.
+func (p *Port) Unpipe(destPorts ...*Port) error {
+	// Checked against what is left, so naming a destination twice needs two pipes.
+	remaining := slices.Clone(p.pipes.raw())
+	for _, destPort := range destPorts {
+		if err := validatePipe(p, destPort); err != nil {
+			return fmt.Errorf("unpipe validation failed: %w", err)
+		}
+		if p.locked() || destPort.locked() {
+			return fmt.Errorf("%w: cannot unpipe %s.%s -> %s.%s",
+				collection.ErrLocked, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
+		}
+		i := slices.Index(remaining, destPort)
+		if i < 0 {
+			return fmt.Errorf("%w: %s.%s -> %s.%s", ErrNotPiped, p.ComponentName(), p.Name(), destPort.ComponentName(), destPort.Name())
+		}
+		remaining = slices.Delete(remaining, i, i+1)
+	}
+
+	var hookErrs []error
+	for _, destPort := range destPorts {
+		p.pipes.setPorts(removeFirst(p.pipes.raw(), destPort))
+		destPort.pipes.setPorts(removeFirst(destPort.pipes.raw(), p))
+		if err := p.triggerUnpipeHooks(destPort); err != nil {
+			hookErrs = append(hookErrs, err)
+		}
+	}
+	return errors.Join(hookErrs...)
+}
+
+// removeFirst returns ports without the first occurrence of target, in a new
+// slice: a traversal of the old one keeps its snapshot.
+func removeFirst(ports []*Port, target *Port) []*Port {
+	i := slices.Index(ports, target)
+	return slices.Delete(slices.Clone(ports), i, i+1)
+}
+
+// triggerUnpipeHooks fires OnOutboundUnpipe on this port, then OnInboundUnpipe
+// on the destination, every hook of both, and joins their errors.
+func (p *Port) triggerUnpipeHooks(destPort *Port) error {
+	var errs []error
+	if err := p.hooks.onOutboundUnpipe.TriggerAll(context.Background(), &OutboundPipeContext{
+		SourcePort:      p,
+		DestinationPort: destPort,
+	}); err != nil {
+		errs = append(errs, fmt.Errorf("onOutboundUnpipe hook failed: %w", err))
+	}
+	if err := destPort.hooks.onInboundUnpipe.TriggerAll(context.Background(), &InboundPipeContext{
+		DestinationPort: destPort,
+		SourcePort:      p,
+	}); err != nil {
+		errs = append(errs, fmt.Errorf("onInboundUnpipe hook failed: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
 func validatePipe(srcPort, dstPort *Port) error {
 	if srcPort == nil || dstPort == nil {
 		return ErrNilPort

@@ -26,6 +26,20 @@ func MultiPipe(pipes ...Pipe) error {
 	return nil
 }
 
+// MultiUnpipe removes several 1:1 pipes, the reverse of MultiPipe, and says
+// which one failed. Pipes removed before the failing one stay removed.
+func MultiUnpipe(pipes ...Pipe) error {
+	for _, p := range pipes {
+		if p.From == nil || p.To == nil {
+			return fmt.Errorf("cannot unpipe: %s", p)
+		}
+		if err := p.From.Unpipe(p.To); err != nil {
+			return fmt.Errorf("unpiping %s: %w", p, err)
+		}
+	}
+	return nil
+}
+
 // String describes the edge, naming whichever end is missing.
 func (p Pipe) String() string {
 	return fmt.Sprintf("%s -> %s", portName(p.From), portName(p.To))

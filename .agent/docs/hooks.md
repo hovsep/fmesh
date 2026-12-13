@@ -52,7 +52,7 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
 |---|---|---|---|
 | Mesh | `fm.SetupHooks(...)` | `OnComponentAdded`, `BeforeRun`, `AfterRun`, `BeforeCycle`, `AfterCycle` | `*ComponentAddedContext` / `*FMesh` / `*CycleContext` |
 | Component | `component.WithHooks(...)` or `c.SetupHooks(...)` | `OnCreation`, `BeforeActivation`, `AfterActivation` | `*Component` (first two) / `*ActivationContext` |
-| Port | `p.SetupHooks(...)` | `OnSignalsAdded`, `OnSignalsDelivered`, `OnClear`, `OnInboundPipe`, `OnOutboundPipe` | per-event context structs |
+| Port | `p.SetupHooks(...)` | `OnSignalsAdded`, `OnSignalsDelivered`, `OnClear`, `OnInboundPipe`, `OnOutboundPipe`, `OnInboundUnpipe`, `OnOutboundUnpipe` | per-event context structs |
 
 ## Activation hooks
 
