@@ -74,14 +74,14 @@ so `Signal.Payload()` cannot be generic and pipes cannot be typed. `Signal.As[T]
   reason `Meta` is not generic over its value type.
 
 A generic that needs one hand-written forwarding method per call site has usually not paid off.
-`internal/hook.Group[T]` sits exactly on that line **on purpose**: 13 hand-written registration
-methods across the three hook levels wrap its 3 methods. That is the price of unexported `Hooks`
+`internal/hook.Group[T]` sits exactly on that line **on purpose**: 16 hand-written registration
+methods across the three hook levels wrap its `Add`. That is the price of unexported `Hooks`
 fields, which keep closures the only registration path. Do not "fix" either side.
 
 `internal/collection` is shared the same way. `Slice[T]` backs the groups and `Keyed[T]` the
 name-keyed collections, embedded behind unexported type aliases so the read surface promotes.
-Slice plumbing uses package functions (`collection.Items`/`SetItems`/`AppendItems`,
-`collection.Reset`), not methods, so no mutator promotes onto `signal.Group`'s CoW surface.
+Slice plumbing uses package functions (`collection.Items`/`SetItems`/`AppendItems`), not
+methods, so no mutator promotes onto `signal.Group`'s CoW surface.
 
 **Generic methods (Go 1.27) are for accessors where the caller picks the type.** Examples:
 `Signal.As[T]()`, `Group.FirstAs[T]()`, `Group.ReducePayloads[A]()`,
@@ -93,9 +93,9 @@ nothing per instance and render normally in godoc. Two limits:
   collection types needs a self type parameter, not generic methods — it stays hand-written.
 
 **Minimise `reflect`.** Use it only when no alternative exists. The one accepted use is
-`reflect.DeepEqual` in `component/statestore.go`: with a state store, a key whose encoded bytes
-differ (gob writes maps in iteration order) is decoded and compared, so an unchanged map is not
-saved again. Nothing else uses `reflect`.
+`reflect.DeepEqual` in `component/statestore.go` (`unchanged`, `holds`): a key whose encoded bytes
+differ (gob writes maps in iteration order) is decoded and compared, so an unchanged map is neither
+saved again nor re-decoded on rollback. Nothing else uses `reflect`.
 
 ## Package notes
 
@@ -142,21 +142,21 @@ saved again. Nothing else uses `reflect`.
   - `PipeTo` is output→input only, validates direction at call time, and returns `error`. Both ends
     record the pipe: `Pipes()` is the destinations of an output and the sources of an input.
   - **Ownership is the only child→container link.** A component's two sides are port collections
-    (`port.NewCollection`) and a mesh's components a component collection
-    (`component.NewCollection`), both built on `internal/collection.NewKeyed`. Every collection
-    owns its items; there are no views: `Add`
-    sets the child's unexported `owner`, `Remove` clears it, and a child that already has an owner
-    is refused (`port.ErrAlreadyAttached`, `component.ErrAlreadyInMesh`). A child reaches its
-    container's name through it: `Port.ComponentName()`, `Component.MeshName()`. Selections
-    (`ByNames`, `Filter`) are read-only groups (`port.Group`, `component.Group`) and never touch
-    `owner`. No other up-pointers, no parent
-    interfaces, no exported setters.
+    (`port.NewCollection`), a mesh's components a component collection (`component.NewCollection`),
+    both on `internal/collection.NewKeyed`. Every collection owns its items; there are no views.
+    `Add` sets the child's unexported `owner` and refuses a child that has one
+    (`port.ErrAlreadyAttached`, `component.ErrAlreadyInMesh`); `Remove` unpipes the child, then
+    clears it. A child reads its container's name through it: `Port.ComponentName()`,
+    `Component.MeshName()`. The same link carries the structure lock (`locked`, see
+    [runtime.md](runtime.md)). Selections (`ByNames`, `Filter`) are read-only groups (`port.Group`,
+    `component.Group`) and never touch `owner`. No other up-pointers, parent interfaces or exported
+    setters.
   - A component's input collection keeps signal counters (its owned input ports report to it;
     `Port.setSignals`, the only writer of a port's group, updates them atomically), so
     `AnyHasSignals`/`AllHaveSignals`/`SignalsCount` are O(1) there: the run loop asks them of every
-    component in every cycle. Outputs and selections (`ByNames`, `Filter`) compute by iteration. Two activations racing to write one port
-    were always a data race (lost signals); with counters they also leave readiness wrong for good
-    (a component that looks ready with empty inputs), so one port has one writer per cycle.
+    component in every cycle. Outputs and selections compute by iteration. Two activations writing
+    one port were always a data race (lost signals); with counters they also leave readiness wrong
+    for good, so one port has one writer per cycle.
   - `wiring.go` holds all piping: `PipeTo`, `Unpipe`, `UnpipeAll`, their hooks and validation,
     and the declarative multi-edge helpers: `MultiPipe(...Pipe)`/`MultiUnpipe`/`MultiUnpipeAll`
     change connections, `MultiForward(ctx, ...Pair)` copies signals now. The helpers name the
@@ -166,12 +166,16 @@ saved again. Nothing else uses `reflect`.
   on the empty result is vacuously `true`. So `ByNames("typo").AllHaveSignals()` reports *ready*.
   A helper that takes port names must resolve every name first and report the one it cannot.
 - **`component`**
-  - `State` holds string keys and `any` values (plus the optional state store) and persists across cycles and `Run`s ([runtime.md](runtime.md)).
+  - `State` is a small struct (a `map[string]any` plus a store backend) that persists across cycles
+    and `Run`s; `All()` returns a copy. Store: `WithStateStore`, a component option only
+    ([runtime.md](runtime.md)).
   - Constructor: `component.New(name, opts...) (*Component, error)` with functional options.
   - Ports, three styles: by name (`WithInputs`/`AddInputs`, `WithIndexedInputs("i", 1, 3)` →
     `i1..i3`), one name with port options (`WithInput(name, opts...)`/`AddInput`), or by attaching
     pre-built `port.NewInput` ports (`AttachInputPorts`). The indexed forms take port options after
-    the range and give every port the same ones. `WithInputs` takes names only.
+    the range and give every port the same ones. `WithInputs` takes names only. Removal mirrors it
+    (`RemoveInputs`, `RemoveIndexedInputs`, `DetachInputPorts`): it unpipes first, and an unknown
+    name fails with nothing removed.
   - `LoopbackPipe(out, in)` wires a component to itself; such a mesh stops naturally only once the
     component stops emitting into the loop.
   - `ErrWaitDroppingInputs`/`ErrWaitKeepingInputs` (both wrap `ErrWaitingForInputs`) are scheduler
@@ -183,7 +187,8 @@ saved again. Nothing else uses `reflect`.
     waiting was meant drops the partial inputs at drain.
 - **`hook`** — `internal/hook`, not public API. Generic `hook.Group[T]`: ordered, fail-fast
   `Trigger`. See [hooks.md](hooks.md).
-- **`cycle`** — its group has its own `Any`/`Every`/`Count`, independent of `signal.Group`.
+- **`cycle`** — `cycle.Group` is a `collection.Slice` with a length limit (`SetLenLimit`; `Add`
+  evicts the oldest), used for `RuntimeInfo.Cycles`.
 
 ## Metadata on groups and collections
 
@@ -242,11 +247,6 @@ Do not keep unused **unexported** symbols "for future use". Remove them at once:
 
 They add noise, mislead readers and rot as the code around them changes.
 
-**This policy does not cover exported symbols.** F-Mesh is a library. Its callers live in
-`fmesh-examples` (one Go module) and `fmesh-hub`, which no analysis of this repo can see.
-"No in-repo caller" is the normal state of public API, not evidence it is dead. Before removing
-anything exported, compile the downstream repos and get the user's decision — see
-[downstream.md](downstream.md).
-
-Exported **error sentinels** are the same trap: users call `errors.Is` on them, so "no `errors.Is`
-in this repo" is expected.
+**This policy does not cover exported symbols** (error sentinels included: users call `errors.Is`
+on them). "No in-repo caller" is the normal state of public API; compile downstream and get the
+user's decision first — [downstream.md](downstream.md).

@@ -3,7 +3,9 @@
 ## Style
 
 - Tests live beside the source, in the same package (`package signal`, not `package signal_test`).
-  Godoc examples (`example_test.go`) and `docs_test.go` are the exception.
+  External `_test` packages are for godoc examples (`*example_test.go`), `docs_test.go`, black-box
+  suites of the public API (`structure_lock_test.go`, `remove_components_test.go`,
+  `statestore_test.go`) and `statestore/statestore_test.go` (it imports `statestoretest`).
 - Table-driven by default; `t.Run` subtests for grouped inline assertions.
 - `require` for preconditions and error checks (stops); `assert` for value checks (continues).
 - No assertion helpers — use `assert`/`require` directly.
@@ -32,9 +34,8 @@
 
 ## Coverage is not a usage signal
 
-A method used only by its own unit test is not dead. The library's callers are in
-`fmesh-examples` and `fmesh-hub`, which no test here mentions. Never delete exported API on
-"own-package test only" grounds; see [downstream.md](downstream.md).
+A method used only by its own unit test is not dead: the callers are downstream. Never delete
+exported API on "own-package test only" grounds; see [downstream.md](downstream.md).
 
 ## Documentation is tested too
 
@@ -44,7 +45,8 @@ A method used only by its own unit test is not dead. The library's callers are i
   - `TestDocs_ReferenceOnlyExistingAPI` — every qualified reference (`component.X`, `signal.X`, …)
     names a real exported symbol or method. Also scans `CHANGELOG.md`.
   - `TestDocs_NoRemovedMethodNames` — rejects a denylist of removed method names, which catches
-    calls on a variable (`c.Meta().AddLabel(...)`). Also scans Go source comments.
+    calls on a variable (`c.Meta().AddLabel(...)`). Also scans the Go files of the root and
+    first-level packages.
   - `TestDocs_MethodCallsExistSomewhere` — every `.SomeExported(` call names a method or function
     defined in this module, or is on a small allowlist of external names (stdlib, fmesh-hub).
 - Not checked: compilation (snippets are fragments with elisions), argument counts, and prose

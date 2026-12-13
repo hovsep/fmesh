@@ -38,9 +38,10 @@ Which context a hook gets depends on what fired it:
 
 | Fired from | Context |
 |---|---|
-| Anything inside `Run` — cycles, activations, drain | the run context (with the `TimeLimit` deadline) |
+| Anything inside `Run` — `BeforeRun`, cycles, activations, drain | the run context (with the `TimeLimit` deadline) |
 | `Run`'s cleanup of the previous run's outputs (`OnClear`) | the caller's context — the `TimeLimit` deadline starts after it |
-| `component.New`, `fm.AddComponents`, `PipeTo` | `context.Background()` — no run to cancel yet |
+| `AfterRun` | the caller's context — after a fired time limit the run context is done |
+| `component.New`, `AddComponents`/`RemoveComponents`, `PipeTo`/`Unpipe`/`UnpipeAll` | `context.Background()` — outside a run (the structure lock refuses them during one) |
 | `Port.PutSignals` / `PutPayloads` | `context.Background()` — seeding is a construction-time act; a context there would put `context.Background()` in every setup line and every activation function that writes an output |
 
 The last row is the one deliberate seam: `OnSignalsAdded` sees the run context when signals arrive
@@ -50,9 +51,9 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
 
 | Level | Registration | Hooks | Argument type |
 |---|---|---|---|
-| Mesh | `fm.SetupHooks(...)` | `OnComponentAdded`, `OnComponentRemoved`, `BeforeRun`, `AfterRun`, `BeforeCycle`, `AfterCycle` | `*ComponentAddedContext` / `*FMesh` / `*CycleContext` |
+| Mesh | `fmesh.WithHooks(...)` or `fm.SetupHooks(...)` | `OnComponentAdded`, `OnComponentRemoved`, `BeforeRun`, `AfterRun`, `BeforeCycle`, `AfterCycle` | `*ComponentAddedContext` / `*ComponentRemovedContext` / `*FMesh` / `*CycleContext` |
 | Component | `component.WithHooks(...)` or `c.SetupHooks(...)` | `OnCreation`, `BeforeActivation`, `AfterActivation` | `*Component` (first two) / `*ActivationContext` |
-| Port | `p.SetupHooks(...)` | `OnSignalsAdded`, `OnSignalsDelivered`, `OnClear`, `OnInboundPipe`, `OnOutboundPipe`, `OnInboundUnpipe`, `OnOutboundUnpipe` | per-event context structs |
+| Port | `port.WithHooks(...)` or `p.SetupHooks(...)` | `OnSignalsAdded`, `OnSignalsDelivered`, `OnClear`, `OnInboundPipe`, `OnOutboundPipe`, `OnInboundUnpipe`, `OnOutboundUnpipe` | per-event context structs |
 
 ## Activation hooks
 
@@ -82,8 +83,10 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
 
 - A failing `BeforeCycle`/`AfterCycle` hook aborts the run (wrapped inline:
   `failed to run cycle: beforeCycle hook failed: …`). A failing `BeforeCycle` skips that cycle's
-  activations, and `AfterCycle` and `AfterRun` still run. A failing `OnComponentAdded` hook fails
-  `AddComponents` but leaves every component added, and the hook still runs for each of them.
+  activations, and `AfterCycle` and `AfterRun` still run. A failing `OnComponentAdded` /
+  `OnComponentRemoved` hook fails `AddComponents` / `RemoveComponents` but leaves every component
+  added / removed, and the hook still runs for each of them. Unpipe hooks fire after every pipe of
+  the call is gone; their errors are joined and the pipes stay removed.
 - A failing `AfterRun` is joined to the run's error rather than replacing or being dropped by it.
 - **Only the activation goroutine recovers panics.** Mesh hooks, and port hooks fired from the
   drain or from a caller's own `PutSignals`/`PipeTo`/`Clear`, run on the caller's goroutine and
@@ -96,7 +99,8 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
     `ErrNoComponents`; see [runtime.md](runtime.md));
   - an `AfterCycle` hook (`logActivationResults`) that logs each cycle's results, including
     panic stacks, at `slog.LevelDebug`, and skips the loop when the logger is not enabled at that
-    level. Result logging lives there so the scheduler has no logging code.
+    level (the default logger discards everything). Result logging lives there so the scheduler
+    has no logging code.
 - Port hooks fire on every `PutSignals`/`PutPayloads`/`Clear`, including the scheduler's own drain
   forwarding and clearing. Keep them cheap and side-effect-aware. They may fire from concurrent
   activation goroutines, so they must be concurrency-safe around shared state. A failing
@@ -148,7 +152,7 @@ assertion plugins. Two consequences:
 
 ## Ready-made plugins (fmesh-hub)
 
-Mesh-level plugins built on the pattern above live in
+Plugins built on the pattern above live in
 [fmesh-hub](https://github.com/hovsep/fmesh-hub) under `plugins/<name>/`, each its own module. They
 import `fmesh`, so `fmesh` can never import them: fmesh's own tests use a small test plugin instead
 (`integration_tests/leaks`).
@@ -157,3 +161,5 @@ import `fmesh`, so `fmesh` can never import them: fmesh's own tests use a small 
 |---|---|
 | `plugins/autowire` — mesh options `autowire.WithPrefixed(prefix)` / `WithBroadcast(name)` / `WithBroadcastAs(out, in)` / `WithRule(name, fn)` | Pipes ports by naming convention, in both directions on every arrival, so `AddComponents` order does not matter. Each option adds its own plugin, named `autowire.PluginPrefix + ...`. |
 | `plugins/profiler` — `profiler.New(modes...)` | Mesh-centric measurement: run/cycle/activation timing, per-pipe throughput, per-cycle timeline. Every number is mesh-attributable; it measures nothing process-wide. |
+| `plugins/cron` — `cron.WithSchedules(...)` | Runs jobs on a cycle schedule (every N-th cycle, given cycles, a predicate), in `BeforeCycle` by default. |
+| `plugins/typecheck` — port option `typecheck.WithType[T]()` | A **port** plugin: an `OnSignalsAdded` hook that rejects (rolls back) payloads of the wrong type. |
