@@ -2,12 +2,9 @@ package fmesh
 
 import "fmt"
 
-// Plugin defines the mesh plugin interface — the home for cross-cutting
-// concerns (component.Plugin is the per-component counterpart).
-//
-// Init cannot walk components: a mesh is constructed empty and filled by
-// AddComponents afterwards. Register an OnComponentAdded hook instead and
-// instrument each component as it arrives.
+// Plugin is a mesh plugin, for cross-cutting concerns (component.Plugin is the
+// per-component counterpart). Init runs on an empty mesh, so a plugin that
+// instruments components registers an OnComponentAdded hook.
 type Plugin interface {
 	Name() string
 	Init(*FMesh) error

@@ -17,10 +17,9 @@ type Visitor interface {
 }
 
 // Walk visits the mesh, then each component with its input and then output
-// ports, then every pipe. Components and ports come in name order, and pipes by
-// source port in that same order, each port's pipes in wiring order. So a walk is
-// deterministic, and every port is visited before any pipe that touches it. Walk
-// reads the mesh without changing it and stops at the first error.
+// ports, then every pipe, stopping at the first error. The order is
+// deterministic (names, then wiring order), and every port is visited before
+// any pipe that touches it.
 func (fm *FMesh) Walk(v Visitor) error {
 	if err := v.VisitMesh(fm); err != nil {
 		return err

@@ -106,14 +106,14 @@ func WithMeta[T meta.Value](key string, value T) Option {
 	}
 }
 
-// AddComponents adds components to the mesh. Returns an error if any component is invalid, has a
-// duplicate name or already belongs to a mesh (component.ErrAlreadyInMesh), or while the mesh runs
-// (ErrStructureLocked); then no component is added or changed. The OnComponentAdded hooks run after all
-// components are added, for every component even when one fails, and a failing hook leaves them
-// added.
+// AddComponents adds components to the mesh. It fails, changing nothing, on an
+// invalid or duplicate component, one already in a mesh
+// (component.ErrAlreadyInMesh), or while the mesh runs (ErrStructureLocked).
+// OnComponentAdded hooks then run for every component; a failing hook leaves
+// them added.
 //
-// Each call rebuilds the mesh's name-sorted component list, so add a large mesh in one call
-// (fm.AddComponents(all...)): n calls of one component cost O(n²), noticeable from about 10⁵.
+// Each call rebuilds the sorted component list: add a large mesh in one call,
+// since n single-component calls cost O(n²).
 func (fm *FMesh) AddComponents(components ...*component.Component) error {
 	for _, c := range components {
 		if err := c.Validate(); err != nil {
@@ -141,17 +141,11 @@ func (fm *FMesh) AddComponents(components ...*component.Component) error {
 	return errors.Join(hookErrs...)
 }
 
-// RemoveComponents removes components by name, the reverse of AddComponents.
-// Every pipe into or out of a removed component is unpiped first, pipes
-// between two removed components included; the component keeps its ports,
-// signals and state, belongs to no mesh and can be added to another. A name
-// the mesh has no component for is an error, and then nothing is removed;
-// while the mesh runs it fails with ErrStructureLocked.
-//
-// The OnComponentRemoved hooks run after all components are removed, in the
-// order the names were given (a name given twice counts once), like
-// OnComponentAdded, for every component even when one fails, and a failing
-// hook leaves them removed.
+// RemoveComponents removes components by name, unpiping every pipe into or out
+// of them first. A removed component keeps its ports, signals and state and can
+// join another mesh. An unknown name fails, removing nothing, as does a running
+// mesh (ErrStructureLocked). OnComponentRemoved hooks then run like
+// OnComponentAdded, in the order the names were given.
 func (fm *FMesh) RemoveComponents(names ...string) error {
 	if fm.running.Load() && len(names) > 0 {
 		return fmt.Errorf("%w: cannot remove components from mesh %q", ErrStructureLocked, fm.name)

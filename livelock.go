@@ -34,8 +34,7 @@ func (d *livelockDetector) takeBaseline() {
 	}
 }
 
-// countPendingSignals totals the signals sitting on input ports across the mesh.
-// It is the cheapest thing that answers "did anything move?" — see detect.
+// countPendingSignals totals the signals on input ports across the mesh.
 func (d *livelockDetector) countPendingSignals() int {
 	total := 0
 	for c := range d.components.All() {
@@ -45,17 +44,12 @@ func (d *livelockDetector) countPendingSignals() int {
 }
 
 // detect reports whether the mesh has stopped making progress, and updates the
-// stall count. Called once per cycle.
+// stall count. Called once per cycle, before the drain.
 //
-// A cycle is stalled when every component that activated was waiting and keeping
-// its inputs, the pending signal count is what the previous drain left, *and* no
-// activated component holds signals on a piped output port. All three are
-// needed: the first alone flags inputs a hook or an activation function
-// changed, the second alone flags a busy-but-idempotent mesh, and without the
-// third a waiter whose outputs the coming drain will deliver (waiters are
-// flushed too) looks stalled, because the count is taken before the drain. A
-// waiter that drops its inputs never stalls: the count is taken before the
-// drain clears them, so it would look unchanged.
+// A cycle is stalled when every activated component waited keeping its inputs,
+// the pending signal count equals what the previous drain left, and no
+// activated component holds signals on a piped output. Each condition alone
+// gives false positives; a waiter that drops its inputs never stalls.
 func (d *livelockDetector) detect(lastCycle *cycle.Cycle) bool {
 	if d.threshold <= 0 {
 		return false
@@ -100,9 +94,8 @@ func (d *livelockDetector) error(lastCycle *cycle.Cycle) error {
 		// In a stalled cycle every recorded result is a wait keeping inputs, so a
 		// component is either waiting or had no input and was not recorded.
 		if lastCycle.ActivationResults().ByName(c.Name()) == nil {
-			// Counting them is worth the line: in a mutual wait only the component
-			// that happens to hold the signal shows up above, and the one starving
-			// it is invisible.
+			// In a mutual wait the component starving the others shows up only
+			// here.
 			starved++
 			continue
 		}

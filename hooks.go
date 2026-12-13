@@ -40,7 +40,7 @@ type Hooks struct {
 	afterCycle         *hook.Group[*CycleContext]
 }
 
-// newHooks creates a new hooks registry with default hooks.
+// newHooks creates a hooks registry with the default hooks.
 func newHooks() *Hooks {
 	return &Hooks{
 		onComponentAdded:   hook.NewGroup[*ComponentAddedContext](),
@@ -52,10 +52,9 @@ func newHooks() *Hooks {
 	}
 }
 
-// logActivationResults is a default afterCycle hook: when the mesh logger is
-// enabled at slog.LevelDebug it logs every recorded activation result, with
-// the stack of each panic, which a PanicError keeps out of its message. The
-// Enabled check skips the loop for a logger that would drop the records.
+// logActivationResults is a default afterCycle hook that logs every recorded
+// activation result at slog.LevelDebug, with the stack of each panic, which a
+// PanicError keeps out of its message.
 func logActivationResults(ctx context.Context, cc *CycleContext) error {
 	logger := cc.FMesh.logger
 	if !logger.Enabled(ctx, slog.LevelDebug) {
@@ -80,14 +79,8 @@ func logActivationResults(ctx context.Context, cc *CycleContext) error {
 }
 
 // validateMeshStructure runs before every run, so changes made between runs
-// are validated too. Components are validated in name order so errors are
-// deterministic.
-//
-// Components and ports cannot point at the wrong container: a collection sets
-// the link and a second owner is refused. What can still go wrong is a pipe
-// with an end outside this mesh, because a pipe is made between two ports,
-// before or after their components join a mesh. Both ends record every pipe,
-// so walking outputs and inputs catches a foreign end on either side.
+// are validated too. Collections already refuse a second owner, so what is left
+// to catch is a pipe with an end outside this mesh.
 func validateMeshStructure(_ context.Context, fm *FMesh) error {
 	if fm.Components().IsEmpty() {
 		return ErrNoComponents

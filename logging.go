@@ -17,12 +17,10 @@ func newDefaultLogger(meshName string) *slog.Logger {
 	return slog.New(slog.DiscardHandler).With("mesh", meshName)
 }
 
-// WithLogger is an FMesh option that sets the mesh logger. The mesh adds the
-// "mesh" attribute to it, so pass a base logger, not another mesh's Logger(),
-// or the attribute appears twice. Components without a logger of their own log
-// through it with a "component" attribute added. fmesh logs its own run
-// details (cycles, activation results, panic stacks, stop reasons) at
-// slog.LevelDebug, so a handler at that level shows them.
+// WithLogger is an FMesh option that sets the mesh logger, adding the "mesh"
+// attribute: pass a base logger, not another mesh's Logger(). Components without
+// their own logger use it with a "component" attribute. Run details are logged
+// at slog.LevelDebug.
 func WithLogger(logger *slog.Logger) Option {
 	return func(fm *FMesh) error {
 		if logger == nil {

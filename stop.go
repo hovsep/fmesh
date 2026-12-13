@@ -8,10 +8,8 @@ import (
 	"github.com/hovsep/fmesh/cycle"
 )
 
-// mustStop defines when f-mesh must stop (it always checks only the last cycle).
-//
-// The order of the checks is load-bearing; see the comments on the ones where it
-// is not obvious.
+// mustStop reports whether the mesh must stop after the last cycle. The order
+// of the checks is load-bearing.
 func (fm *FMesh) mustStop(ctx context.Context) (bool, error) {
 	lastCycle := fm.runtimeInfo.Cycles.Last()
 
