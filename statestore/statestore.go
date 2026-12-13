@@ -2,9 +2,9 @@
 // that keeps it outside the process: a [Store] for the bytes and a [Codec] for
 // turning state values into bytes and back.
 //
-// Components opt in with component.WithStateStore, or every component of a
-// mesh with fmesh.WithStateStore. Until then a component has the [Noop]
-// store: State lives only in memory. This package holds the contract, the
+// A component opts in with component.WithStateStore; there is no mesh-wide
+// store. Until then a component has the [Noop] store: State lives only in
+// memory. This package holds the contract, the
 // [Gob] (default) and [JSON] codecs, and the [Noop] and in-memory [Memory]
 // stores; stores that need I/O or extra dependencies (files, Redis,
 // Postgres) live in fmesh-hub.

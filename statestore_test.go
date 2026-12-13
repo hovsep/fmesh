@@ -41,10 +41,10 @@ func runOnce(t *testing.T, fm *fmesh.FMesh, c *component.Component) {
 	require.NoError(t, err)
 }
 
-func TestWithStateStore_StateOutlivesTheMesh(t *testing.T) {
+func TestStateStore_StateOutlivesTheMesh(t *testing.T) {
 	store := statestore.NewMemory()
 	for want := 1; want <= 3; want++ {
-		fm, c := counterMesh(t, []fmesh.Option{fmesh.WithStateStore(store)})
+		fm, c := counterMesh(t, nil, component.WithStateStore(store))
 		require.True(t, c.HasStateStore())
 		assert.Equal(t, "app/counter", c.StateScope())
 		runOnce(t, fm, c)
@@ -53,28 +53,9 @@ func TestWithStateStore_StateOutlivesTheMesh(t *testing.T) {
 	assert.Equal(t, []string{"app/counter"}, store.Scopes())
 }
 
-func TestWithStateStore_OwnStoreWins(t *testing.T) {
-	meshStore, own := statestore.NewMemory(), statestore.NewMemory()
-	fm, c := counterMesh(t, []fmesh.Option{fmesh.WithStateStore(meshStore)},
-		component.WithStateStore(own, component.WithStateScopePrefix("own:")))
-	runOnce(t, fm, c)
-	assert.Empty(t, meshStore.Scopes())
-	assert.Equal(t, []string{"own:app/counter"}, own.Scopes())
-}
-
-func TestWithStateStore_Nil(t *testing.T) {
-	_, err := fmesh.New("app", fmesh.WithStateStore(nil))
-	require.ErrorContains(t, err, "state store must not be nil")
-}
-
-func TestWithStateStore_BadOptionFailsNew(t *testing.T) {
-	_, err := fmesh.New("app", fmesh.WithStateStore(statestore.NewMemory(), component.WithStateCodec(nil)))
-	require.ErrorContains(t, err, "nil state codec")
-}
-
 func TestStateStore_MovedComponentWritesItsWholeState(t *testing.T) {
 	store := statestore.NewMemory()
-	a, c := counterMesh(t, []fmesh.Option{fmesh.WithStateStore(store)},
+	a, c := counterMesh(t, nil, component.WithStateStore(store),
 		component.WithInitialState(func(s component.State) {
 			s.Set("n", 0)
 			s.Set("name", "counter")
@@ -103,10 +84,11 @@ func (s ctxStore) Save(ctx context.Context, scope string, put map[string][]byte,
 
 func TestStateStore_CommitSurvivesTheRunDeadline(t *testing.T) {
 	store := ctxStore{statestore.NewMemory()}
-	fm := mustMesh(t, "app", fmesh.WithStateStore(store), fmesh.WithTimeLimit(20*time.Millisecond),
+	fm := mustMesh(t, "app", fmesh.WithTimeLimit(20*time.Millisecond),
 		fmesh.WithErrorHandlingStrategy(fmesh.IgnoreAll))
 	c, err := component.New("slow",
 		component.WithInputs("in"),
+		component.WithStateStore(store),
 		component.WithActivationFunc(func(ctx context.Context, this *component.Component) error {
 			<-ctx.Done()
 			this.State().Set("done", true)
@@ -138,7 +120,7 @@ func TestSetStateStore_LockedWhileRunning(t *testing.T) {
 
 func TestStateStore_FailureStopsTheMesh(t *testing.T) {
 	store := &downStore{}
-	fm, c := counterMesh(t, []fmesh.Option{fmesh.WithStateStore(store)})
+	fm, c := counterMesh(t, nil, component.WithStateStore(store))
 	require.NoError(t, c.InputByName("in").PutPayloads(1))
 	_, err := fm.Run(context.Background())
 	require.ErrorIs(t, err, component.ErrStateStore, "StopOnFirstErrorOrPanic treats a state store failure as an error")
