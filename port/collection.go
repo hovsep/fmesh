@@ -11,27 +11,16 @@ import (
 	"github.com/hovsep/fmesh/signal"
 )
 
-// keyedPorts hides the embedded field name so it cannot be reached or
-// reassigned from outside; only the base's exported methods promote.
+// keyedPorts is a lowercase alias, so the embedded field stays unexported.
 type keyedPorts = collection.Keyed[*Port]
 
-// Collection is a port collection indexed by name; it cannot carry two ports
-// with the same name. Optimized for lookups.
+// Collection is a name-indexed set of ports owned by one component: a port in
+// it points back at it, and belongs to one collection at a time. Traversal is
+// in port-name order, which keeps runs deterministic.
 //
-// Every traversal goes in port-name order — map order would leak into flush and
-// Signals() results and break run determinism.
-//
-// A collection owns its ports on behalf of one component: a port in it points
-// back at it, which is how a port knows its component, and a port belongs to
-// one collection at a time. A component's inputs and outputs are its two
-// collections. A selection (ByNames, Filter) is a read-only *Group and leaves
-// the ports' owner alone.
-//
-// A component's input collection keeps signal counters that its ports update
-// on every change, so AnyHasSignals, AllHaveSignals and SignalsCount answer
-// without walking the ports: the run loop asks them of every component in every
-// cycle. An output collection computes by iteration: its ports are written
-// concurrently by activations, and it is not polled per cycle.
+// An input collection keeps signal counters its ports update, so the per-cycle
+// AnyHasSignals check does not walk the ports. An output collection iterates
+// instead: its ports are written concurrently by activations.
 type Collection struct {
 	*keyedPorts
 	meta *meta.Meta
@@ -46,14 +35,9 @@ type Collection struct {
 	signalsTotal  atomic.Int64 // signals across attached ports
 }
 
-// NewCollection creates an empty collection that owns its ports on behalf of
-// the component named owner: Add attaches each port to it and fails with
-// ErrAlreadyAttached for a port another collection holds, Remove detaches.
-// A component builds its inputs and outputs with it.
-//
-// locked reports whether the component's mesh is running. While it is, Add,
-// Remove and PipeTo on the ports fail with an error wrapping
-// fmesh.ErrStructureLocked. A nil locked means never locked.
+// NewCollection creates an empty collection owned by the component named
+// owner. locked reports whether its mesh runs; while it does, Add, Remove and
+// PipeTo fail with fmesh.ErrStructureLocked. A nil locked means never locked.
 func NewCollection(owner string, locked func() bool) *Collection {
 	c := &Collection{meta: meta.New()}
 	c.keyedPorts = collection.NewKeyed[*Port]("port", collection.Ownership[*Port]{
@@ -125,9 +109,8 @@ func (c *Collection) SignalsCount() int {
 	return total
 }
 
-// Add adds ports and returns an error on a name conflict, on a port another
-// component holds, or while the mesh runs
-// (fmesh.ErrStructureLocked); on error nothing is added.
+// Add adds ports. It fails, adding nothing, on a name conflict, on a port
+// another collection holds (ErrAlreadyAttached) or while the mesh runs.
 func (c *Collection) Add(ports ...*Port) error {
 	if err := c.keyedPorts.Add(ports...); err != nil {
 		return err
@@ -136,12 +119,9 @@ func (c *Collection) Add(ports ...*Port) error {
 	return nil
 }
 
-// Remove deletes ports by name. Names that match nothing are ignored.
-//
-// It unpipes every pipe into or out of a removed port (their unpipe hooks run,
-// and their errors are joined and returned once the ports are removed) and
-// detaches the port, which then belongs to no component and keeps its signals.
-// While its mesh runs it fails with fmesh.ErrStructureLocked, removing nothing.
+// Remove deletes ports by name, ignoring unknown names. A removed port is
+// unpiped (unpipe hook errors are joined and returned) and detached, keeping
+// its signals. While its mesh runs it fails, removing nothing.
 func (c *Collection) Remove(names ...string) error {
 	if c.locked() && len(names) > 0 {
 		return c.keyedPorts.Remove(names...) // reports the lock
@@ -230,7 +210,6 @@ func (c *Collection) track(before, after int) {
 	}
 }
 
-// ownerName returns the name of the component that owns the collection.
 func (c *Collection) ownerName() string {
 	return collection.OwnerName(c.keyedPorts)
 }

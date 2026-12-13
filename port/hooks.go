@@ -39,10 +39,9 @@ type OutboundPipeContext struct {
 	DestinationPort *Port
 }
 
-// Hooks is a registry of all hook types for Port.
-// Port hooks may fire from concurrent activation goroutines (components call
-// PutSignals on their own ports while activating), so hook functions must be
-// safe for concurrent use when they touch shared state.
+// Hooks is a registry of all hook types for Port. They may fire from
+// concurrent activations, so a hook touching shared state must be safe for
+// concurrent use.
 type Hooks struct {
 	onSignalsAdded     *hook.Group[*SignalsAddedContext]
 	onSignalsDelivered *hook.Group[*SignalsDeliveredContext]
@@ -53,7 +52,6 @@ type Hooks struct {
 	onOutboundUnpipe   *hook.Group[*OutboundPipeContext]
 }
 
-// newHooks creates a new hooks registry.
 func newHooks() *Hooks {
 	return &Hooks{
 		onSignalsAdded:     hook.NewGroup[*SignalsAddedContext](),
@@ -72,15 +70,9 @@ func (h *Hooks) OnSignalsAdded(fn func(context.Context, *SignalsAddedContext) er
 	return h
 }
 
-// OnSignalsDelivered registers a hook called when signals are delivered from
-// this port to one destination. Only [Port.Flush] fires it, once per pipe, after
-// the destination has accepted the signals -- a refused delivery is not reported
-// as delivered, and the standalone [ForwardSignals], [ForwardWithFilter] and
-// [ForwardWithMap] stay silent because they are not pipe deliveries.
-//
-// Unlike OnSignalsAdded, which gates the put and rolls the port back when it
-// fails, this hook is an observer: the destination already holds the signals by
-// the time it runs, so a failure fails the flush without undoing the delivery.
+// OnSignalsDelivered registers a hook called after Flush delivered signals
+// through one pipe; the Forward* helpers do not fire it. Unlike OnSignalsAdded
+// it only observes: a failure fails the flush without undoing the delivery.
 func (h *Hooks) OnSignalsDelivered(fn func(context.Context, *SignalsDeliveredContext) error) *Hooks {
 	h.onSignalsDelivered.Add(fn)
 	return h
