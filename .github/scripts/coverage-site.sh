@@ -13,6 +13,7 @@ set -euo pipefail
 profile=$1
 out=$2
 module=$(go list -m)
+rm -rf "$out"
 mkdir -p "$out"
 
 cp "$profile" "$out/coverage.out"
@@ -40,7 +41,7 @@ per_package=$(awk -v mod="$module" '
 	}
 ' "$profile" | sort)
 
-read -r covered total < <(awk '{ c += $2; t += $3 } END { print c, t }' <<<"$per_package")
+read -r covered total < <(awk '{ c += $2; t += $3 } END { print c + 0, t + 0 }' <<<"$per_package")
 percent=$(awk -v c="$covered" -v t="$total" 'BEGIN { printf "%.1f", t ? 100 * c / t : 0 }')
 
 if awk -v p="$percent" 'BEGIN { exit !(p >= 90) }'; then color="#4c1"
@@ -63,7 +64,7 @@ cat > "$out/coverage.svg" <<SVG
 SVG
 
 rows=$(awk '{ printf "<tr><td><code>%s</code></td><td>%.1f%%</td><td>%d / %d</td></tr>\n", $1, $3 ? 100 * $2 / $3 : 0, $2, $3 }' <<<"$per_package")
-commit=${GITHUB_SHA:-$(git rev-parse HEAD)}
+commit=${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}
 
 cat > "$out/index.html" <<HTML
 <!DOCTYPE html>
