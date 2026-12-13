@@ -7,5 +7,6 @@
 // describing how it activated. Component types mutate in place.
 //
 // One activation function can be composed from several with [Sequential],
-// [When], [RequireInputs] and [Pipeline].
+// [When], [RequireInputs] and [Pipeline]. A component's [State] persists across
+// activations and runs; [WithStateStore] also keeps it in a statestore.Store.
 package component
