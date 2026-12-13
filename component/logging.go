@@ -18,18 +18,16 @@ func (c *Component) Logger() *slog.Logger {
 	return c.logger
 }
 
-// WithLogger is a component constructor option that sets a custom logger.
-// A custom logger is never overridden by the mesh logger.
+// WithLogger is a component constructor option that sets a custom logger. See
+// SetLogger.
 func WithLogger(logger *slog.Logger) Option {
 	return func(c *Component) error {
 		return c.SetLogger(logger)
 	}
 }
 
-// SetLogger sets a custom logger, with the "component" attribute added, so
-// Logger() does not return the same *slog.Logger. Pass a base logger, not a
-// Logger() result, or the attribute appears twice. A custom logger is never
-// overridden by the mesh logger.
+// SetLogger sets a custom logger, which the mesh logger never overrides, adding
+// the "component" attribute: pass a base logger, not a Logger() result.
 func (c *Component) SetLogger(logger *slog.Logger) error {
 	if logger == nil {
 		return errors.New("logger cannot be nil")

@@ -5,8 +5,7 @@ import (
 	"github.com/hovsep/fmesh/meta"
 )
 
-// componentSlice hides the embedded field name so it cannot be reached or
-// reassigned from outside; only the base's exported read methods promote.
+// componentSlice is a lowercase alias, so the embedded field stays unexported.
 type componentSlice = collection.Slice[*Component]
 
 // Group is a read-only list of components, such as a selection of a mesh's

@@ -8,28 +8,21 @@ import (
 	"github.com/hovsep/fmesh/meta"
 )
 
-// keyedComponents hides the embedded field name so it cannot be reached or
-// reassigned from outside; only the base's exported methods promote.
+// keyedComponents is a lowercase alias, so the embedded field stays unexported.
 type keyedComponents = collection.Keyed[*Component]
 
 // Collection is the name-indexed set of components a mesh owns. A component in
-// it points back at it, which is how a component knows its mesh, and belongs to
-// one collection at a time. A selection (Filter) is a read-only *Group.
-// Every traversal goes in component-name order, matching port.Collection —
-// see .agent/docs/design.md for the ordering guarantees this upholds.
+// it points back at it and belongs to one collection at a time. Traversal is in
+// component-name order, which keeps runs deterministic.
 type Collection struct {
 	*keyedComponents
 	meta *meta.Meta
 }
 
-// NewCollection creates an empty collection that owns its components on
-// behalf of the mesh named owner: Add attaches each component to it and fails
-// with ErrAlreadyInMesh for a component another mesh holds, Remove detaches.
-// A mesh builds its component collection with it.
-//
-// locked reports whether the mesh is running. While it is, the collection and
-// its components' ports and pipes cannot change: those calls fail with an
-// error wrapping fmesh.ErrStructureLocked. A nil locked means never locked.
+// NewCollection creates an empty collection owned by the mesh named owner.
+// locked reports whether the mesh runs; while it does, the collection and its
+// components' ports and pipes cannot change (fmesh.ErrStructureLocked). A nil
+// locked means never locked.
 func NewCollection(owner string, locked func() bool) *Collection {
 	c := &Collection{meta: meta.New()}
 	c.keyedComponents = collection.NewKeyed[*Component]("component", collection.Ownership[*Component]{
@@ -51,14 +44,10 @@ func NewCollection(owner string, locked func() bool) *Collection {
 // Meta returns the collection's own metadata store.
 func (c *Collection) Meta() *meta.Meta { return c.meta }
 
-// Remove deletes components by name. Names that match nothing are ignored.
-//
-// It unpipes every pipe into or out of a removed component, pipes between two
-// removed components included (their unpipe hooks run, and their errors are
-// joined and returned once the components are removed), and detaches the
-// component: it belongs to no mesh, drops the mesh's logger and keeps its
-// ports, signals and state. While its mesh runs it
-// fails with fmesh.ErrStructureLocked, removing nothing.
+// Remove deletes components by name, ignoring unknown names. A removed
+// component is unpiped (unpipe hook errors are joined and returned) and
+// detached: it drops the mesh's logger and keeps its ports, signals and state.
+// While its mesh runs it fails, removing nothing.
 func (c *Collection) Remove(names ...string) error {
 	if c.locked() || len(names) == 0 {
 		return c.keyedComponents.Remove(names...) // reports the lock
@@ -93,7 +82,6 @@ func (c *Collection) Filter(predicate Predicate) *Group {
 	return newGroup(matched)
 }
 
-// ownerName returns the name of the mesh that owns the collection.
 func (c *Collection) ownerName() string {
 	return collection.OwnerName(c.keyedComponents)
 }

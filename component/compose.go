@@ -11,11 +11,9 @@ import (
 // Combinators over ActivationFunc: they build the single function a component is
 // constructed with.
 
-// Sequential runs activation functions in order, stopping at the first error.
-//
-// Errors pass through as the component's own, so a stage returning
-// ErrWaitingForInputs suspends the component. What earlier stages wrote to
-// output ports is still sent, so put RequireInputs first.
+// Sequential runs activation functions in order, stopping at the first error,
+// which passes through as the component's own (a wait suspends it). What
+// earlier stages wrote to outputs is still sent, so put RequireInputs first.
 func Sequential(funcs ...ActivationFunc) ActivationFunc {
 	return func(ctx context.Context, this *Component) error {
 		for _, f := range funcs {
@@ -52,12 +50,8 @@ func HasSignalsOn(portNames ...string) func(*Component) bool {
 }
 
 // RequireInputs suspends the component until every named port has signals,
-// keeping whatever has already arrived. Contrast When, which skips the
-// activation and so lets the partial inputs be cleared.
-//
-// A name no port has fails the activation instead of suspending it forever, and
-// every name is checked before any signal, or an empty port hides the typo
-// behind a wait.
+// keeping what has arrived (When would skip and let partial inputs be cleared).
+// A name no port has fails the activation instead of suspending it forever.
 func RequireInputs(portNames ...string) ActivationFunc {
 	return func(_ context.Context, this *Component) error {
 		for _, name := range portNames {
@@ -77,10 +71,9 @@ func RequireInputs(portNames ...string) ActivationFunc {
 type PipelineStage func(signals *signal.Group) (*signal.Group, error)
 
 // Pipeline reads the named input ports in the order given, passes their signals
-// through each stage in turn, and writes the result to one output port.
-//
-// A port name no port has, and a nil group from a stage, are errors rather than
-// nil dereferences. A stage that drops everything returns an empty group.
+// through each stage in turn, and writes the result to one output port. A
+// missing port or a nil group from a stage is an error; a stage that drops
+// everything returns an empty group.
 func Pipeline(inputPortNames []string, outputPortName string, stages ...PipelineStage) ActivationFunc {
 	return func(_ context.Context, this *Component) error {
 		out := this.OutputByName(outputPortName)

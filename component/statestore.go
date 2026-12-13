@@ -39,29 +39,16 @@ func WithStateStore(store statestore.Store, opts ...StateOption) Option {
 	}
 }
 
-// SetStateStore keeps the component's State in store, under the scope
-// StateScope returns. The activation function still works on the in-memory
-// State; the component syncs it with the store around each activation:
+// SetStateStore keeps the component's State in store, under StateScope. The
+// activation function still works on the in-memory State: it is loaded before
+// the first activation (stored values win over WithInitialState), the changed
+// keys are committed after a successful or waiting activation, and it is
+// rolled back after a failed one or between WithRetry attempts.
 //
-//   - Load: before the first activation, before BeforeActivation hooks, every
-//     stored key is decoded and set. Stored values win over WithInitialState,
-//     which then gives the defaults of a scope never saved.
-//   - Commit: after an activation that succeeded or is waiting, once the
-//     AfterActivation hooks have run, the keys that changed or were deleted
-//     are saved in one batch. In-place changes (a map from Get, mutated)
-//     count, because the comparison is on the encoded bytes.
-//   - Rollback: after a failed activation, or a failed save, State goes back
-//     to the last committed values. With WithRetry, State also goes back
-//     before each new attempt, so a failed attempt's changes do not leak into
-//     the next one.
-//
-// A failed load, save, encode or decode gives ActivationCodeStateFailed with
-// an error wrapping ErrStateStore; the error handling strategy treats it as
-// an error. Every value in State must be encodable by the codec.
-//
-// Without a store, none of this happens: State is the plain map, nothing is
-// encoded and a failed activation keeps its changes. While the component's
-// mesh runs it fails with fmesh.ErrStructureLocked.
+// A store failure gives ActivationCodeStateFailed, wrapping ErrStateStore.
+// Every value in State must be encodable by the codec. While the component's
+// mesh runs it fails with fmesh.ErrStructureLocked. See the wiki's
+// "Keeping state in a store".
 func (c *Component) SetStateStore(store statestore.Store, opts ...StateOption) error {
 	if c.structureLocked() {
 		return fmt.Errorf("%w: cannot set the state store of component %q", collection.ErrLocked, c.name)
@@ -90,13 +77,10 @@ func (c *Component) HasStateStore() bool {
 	return ok
 }
 
-// StateScope returns the key the component's State is stored under:
-// prefix + mesh name + "/" + component name. It is empty without a store,
-// and the mesh name is empty before the component joins a mesh. Names are not
-// escaped, so mesh "a/b" with component "c" and mesh "a" with component "b/c"
-// share a scope; so do the components of a nested mesh built anew in every
-// activation of several outer components. Give such meshes a scope prefix
-// with WithStateScopePrefix.
+// StateScope returns the key the component's State is stored under: prefix +
+// mesh name + "/" + component name, or empty without a store. Names are not
+// escaped, so different meshes can share a scope; separate them with
+// WithStateScopePrefix.
 func (c *Component) StateScope() string {
 	return c.state.backend.scope(c)
 }
@@ -164,11 +148,8 @@ func stateErr(scope, action string, err error) error {
 }
 
 // loadState loads the stored state before the first activation, and again
-// when the scope changed (the component moved to another mesh). Stored values
-// win over the State the component has; keys the store does not have yet
-// (defaults from WithInitialState, keys added in a new version, everything
-// in a fresh scope) are saved right away, so the store always holds the whole
-// State.
+// when the scope changed. Stored values win; keys the store lacks are saved
+// right away, so the store always holds the whole State.
 func (s *stateSync) loadState(ctx context.Context, c *Component) error {
 	scope := s.scope(c)
 	if s.loaded && s.loadedScope == scope {
@@ -218,9 +199,7 @@ func (s *stateSync) loadState(ctx context.Context, c *Component) error {
 	return nil
 }
 
-// replaceStored makes the store hold exactly State, after ResetState: the
-// stored keys State does not have are deleted, and every key State has is
-// saved.
+// replaceStored makes the store hold exactly State, after ResetState.
 func (s *stateSync) replaceStored(ctx context.Context, c *Component, scope string, stored map[string][]byte) error {
 	put, err := s.encodeState(c)
 	if err != nil {
@@ -315,11 +294,10 @@ func (s *stateSync) rollbackState(c *Component) error {
 	return s.restoreState(c, s.committed)
 }
 
-// restoreState sets State to the encoded snapshot: keys not in it are
-// removed, keys that still hold their snapshot value keep their Go value (so
-// an int stays an int with a codec that does not keep types), and the others
-// are decoded again. It works on the map in place, so a State the activation
-// function holds stays valid.
+// restoreState sets State to the encoded snapshot in place, so a State the
+// activation function holds stays valid. Keys that still hold their snapshot
+// value keep their Go value, so an int stays an int with a codec that does not
+// keep types.
 func (s *stateSync) restoreState(c *Component, snapshot map[string][]byte) error {
 	decoded := make(map[string]any, len(snapshot))
 	for _, k := range slices.Sorted(maps.Keys(snapshot)) {

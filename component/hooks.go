@@ -21,7 +21,6 @@ type Hooks struct {
 	afterActivation  *hook.Group[*ActivationContext]
 }
 
-// newHooks creates a new hook registry.
 func newHooks() *Hooks {
 	return &Hooks{
 		onCreation:       hook.NewGroup[*Component](),
@@ -42,9 +41,8 @@ func (h *Hooks) BeforeActivation(fn func(context.Context, *Component) error) *Ho
 	return h
 }
 
-// AfterActivation registers a hook to be called after activation completes (always).
-// This runs regardless of success/error/panic/waiting - like a finally block.
-// Check Result.Code() on the context to react to one outcome only.
+// AfterActivation registers a hook called after every activation, whatever its
+// outcome, like a finally block; check Result.Code() to react to one outcome.
 func (h *Hooks) AfterActivation(fn func(context.Context, *ActivationContext) error) *Hooks {
 	h.afterActivation.Add(fn)
 	return h
