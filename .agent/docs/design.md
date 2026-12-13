@@ -153,9 +153,10 @@ nothing per instance and render normally in godoc. Two limits:
     compute by iteration. Two activations racing to write one port
     were always a data race (lost signals); with counters they also leave readiness wrong for good
     (a component that looks ready with empty inputs), so one port has one writer per cycle.
-  - `wiring.go` holds the declarative multi-edge helpers: `MultiPipe(...Pipe)` registers
-    connections, `MultiForward(ctx, ...Pair)` copies signals now. Both name the failing edge and
-    report nil ports instead of dereferencing them.
+  - `wiring.go` holds all piping: `PipeTo`, `Unpipe`, `UnpipeAll`, their hooks and validation,
+    and the declarative multi-edge helpers: `MultiPipe(...Pipe)`/`MultiUnpipe`/`MultiUnpipeAll`
+    change connections, `MultiForward(ctx, ...Pair)` copies signals now. The helpers name the
+    failing edge and report nil ports instead of dereferencing them.
 - **Name lookups forgive silently — helpers taking port names must not.** `Collection.ByName`
   returns `nil` for an unknown name, `ByNames` skips unknown names, and `AllHaveSignals()`/`Every()`
   on the empty result is vacuously `true`. So `ByNames("typo").AllHaveSignals()` reports *ready*.
