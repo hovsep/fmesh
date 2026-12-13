@@ -210,14 +210,15 @@ func TestState_All(t *testing.T) {
 		assert.Equal(t, map[string]any{"a": 1, "b": "two"}, s.All())
 	})
 
-	t.Run("is the live map", func(t *testing.T) {
+	t.Run("mutating the copy does not touch the state", func(t *testing.T) {
 		s := newState()
 		s.Set("a", 1)
 		all := s.All()
-		all["b"] = 2
+		all["a"] = 2
+		all["b"] = 3
 		delete(all, "a")
-		assert.False(t, s.Has("a"))
-		assert.Equal(t, 2, s.Get("b"))
+		assert.Equal(t, 1, s.Get("a"))
+		assert.False(t, s.Has("b"))
 	})
 }
 
