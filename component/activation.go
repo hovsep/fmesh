@@ -196,7 +196,7 @@ func (c *Component) restoreOutputs(ctx context.Context, outputs map[*port.Port]*
 			return fmt.Errorf("failed to reset output port %q between attempts: %w", p.Name(), err)
 		}
 		if before != nil && !before.IsEmpty() {
-			if err := p.PutSignalGroups(before); err != nil {
+			if err := p.PutSignalGroupsContext(ctx, before); err != nil {
 				return fmt.Errorf("failed to reset output port %q between attempts: %w", p.Name(), err)
 			}
 		}
