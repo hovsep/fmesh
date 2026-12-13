@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/hovsep/fmesh/internal/plugin"
 	"github.com/hovsep/fmesh/meta"
@@ -101,6 +102,29 @@ func WithMeta[T meta.Value](key string, value T) Option {
 // freezes its ports and pipes.
 func (c *Component) structureLocked() bool {
 	return c.owner != nil && c.owner.locked()
+}
+
+// detachFromMesh is the owning collection's Detach: the component belongs to no
+// mesh and goes back to its own logger unless it has a custom one.
+func (c *Component) detachFromMesh() {
+	c.owner = nil
+	if !c.customLogger {
+		c.logger = newDefaultLogger(c.name)
+	}
+}
+
+// dropPipes removes every pipe into or out of the component's ports.
+func (c *Component) dropPipes() error {
+	var errs []error
+	for out := range c.outputPorts.All() {
+		errs = append(errs, out.Unpipe(slices.Collect(out.Pipes().All())...))
+	}
+	for in := range c.inputPorts.All() {
+		for src := range slices.Values(slices.Collect(in.Pipes().All())) {
+			errs = append(errs, src.Unpipe(in))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // MeshName returns the name of the mesh the component belongs to, or "" for a

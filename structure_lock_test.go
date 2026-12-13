@@ -79,6 +79,7 @@ var structureChanges = []struct {
 	}},
 	{"Components().Add", func(f *lockFixture) error { return f.fm.Components().Add(f.outside) }},
 	{"Components().Remove", func(f *lockFixture) error { return f.fm.Components().Remove("b") }},
+	{"RemoveComponents", func(f *lockFixture) error { return f.fm.RemoveComponents("b") }},
 	{"AddInputs", func(f *lockFixture) error { return f.a.AddInputs("extra") }},
 	{"AddOutputs", func(f *lockFixture) error { return f.a.AddOutputs("extra") }},
 	{"AddIndexedInputs", func(f *lockFixture) error { return f.a.AddIndexedInputs("i", 1, 2) }},

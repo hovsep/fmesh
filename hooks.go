@@ -24,23 +24,31 @@ type ComponentAddedContext struct {
 	Component *component.Component
 }
 
+// ComponentRemovedContext provides context when a component is removed from the mesh.
+type ComponentRemovedContext struct {
+	FMesh     *FMesh
+	Component *component.Component
+}
+
 // Hooks is a registry of all hook types for FMesh.
 type Hooks struct {
-	onComponentAdded *hook.Group[*ComponentAddedContext]
-	beforeRun        *hook.Group[*FMesh]
-	afterRun         *hook.Group[*FMesh]
-	beforeCycle      *hook.Group[*CycleContext]
-	afterCycle       *hook.Group[*CycleContext]
+	onComponentAdded   *hook.Group[*ComponentAddedContext]
+	onComponentRemoved *hook.Group[*ComponentRemovedContext]
+	beforeRun          *hook.Group[*FMesh]
+	afterRun           *hook.Group[*FMesh]
+	beforeCycle        *hook.Group[*CycleContext]
+	afterCycle         *hook.Group[*CycleContext]
 }
 
 // newHooks creates a new hooks registry with default hooks.
 func newHooks() *Hooks {
 	return &Hooks{
-		onComponentAdded: hook.NewGroup[*ComponentAddedContext](),
-		beforeRun:        hook.NewGroup[*FMesh]().Add(validateMeshStructure),
-		afterRun:         hook.NewGroup[*FMesh](),
-		beforeCycle:      hook.NewGroup[*CycleContext](),
-		afterCycle:       hook.NewGroup[*CycleContext]().Add(logActivationResults),
+		onComponentAdded:   hook.NewGroup[*ComponentAddedContext](),
+		onComponentRemoved: hook.NewGroup[*ComponentRemovedContext](),
+		beforeRun:          hook.NewGroup[*FMesh]().Add(validateMeshStructure),
+		afterRun:           hook.NewGroup[*FMesh](),
+		beforeCycle:        hook.NewGroup[*CycleContext](),
+		afterCycle:         hook.NewGroup[*CycleContext]().Add(logActivationResults),
 	}
 }
 
@@ -137,6 +145,14 @@ func portPath(p *port.Port) string {
 // OnComponentAdded registers a hook called after each component is successfully added to the mesh.
 func (h *Hooks) OnComponentAdded(fn func(context.Context, *ComponentAddedContext) error) *Hooks {
 	h.onComponentAdded.Add(fn)
+	return h
+}
+
+// OnComponentRemoved registers a hook called after each component RemoveComponents
+// removes. The component is already detached and unpiped, and still holds its
+// ports, signals and state.
+func (h *Hooks) OnComponentRemoved(fn func(context.Context, *ComponentRemovedContext) error) *Hooks {
+	h.onComponentRemoved.Add(fn)
 	return h
 }
 

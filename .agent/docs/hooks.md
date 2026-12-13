@@ -9,11 +9,11 @@ Source: `hooks.go`, `component/hooks.go`, `component/activation.go`, `port/hooks
 `func(context.Context, T) error`, run in insertion order by one of two methods:
 
 - `Trigger(ctx, arg)` is **fail-fast** on the first error. For hooks that run before an action and
-  can stop it: `BeforeRun`, `BeforeCycle`, `BeforeActivation`, `OnCreation`, `OnSignalsAdded`, the
-  pipe hooks.
+  can stop it: `BeforeRun`, `BeforeCycle`, `BeforeActivation`, `OnCreation`, `OnSignalsAdded`,
+  `OnInboundPipe`, `OnOutboundPipe`.
 - `TriggerAll(ctx, arg)` runs **every** hook and joins their errors. For hooks that observe
   something already done: `AfterRun`, `AfterCycle`, `AfterActivation`, `OnComponentAdded`,
-  `OnSignalsDelivered`, `OnClear`. One failing observer must not hide the event from the others
+  `OnComponentRemoved`, `OnSignalsDelivered`, `OnClear`, the unpipe hooks. One failing observer must not hide the event from the others
   (a plugin flushing in `AfterRun`, autowire in `OnComponentAdded`).
 
 The choice is made at the call site rather than stored on the group: a flag field would grow every
@@ -50,7 +50,7 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
 
 | Level | Registration | Hooks | Argument type |
 |---|---|---|---|
-| Mesh | `fm.SetupHooks(...)` | `OnComponentAdded`, `BeforeRun`, `AfterRun`, `BeforeCycle`, `AfterCycle` | `*ComponentAddedContext` / `*FMesh` / `*CycleContext` |
+| Mesh | `fm.SetupHooks(...)` | `OnComponentAdded`, `OnComponentRemoved`, `BeforeRun`, `AfterRun`, `BeforeCycle`, `AfterCycle` | `*ComponentAddedContext` / `*FMesh` / `*CycleContext` |
 | Component | `component.WithHooks(...)` or `c.SetupHooks(...)` | `OnCreation`, `BeforeActivation`, `AfterActivation` | `*Component` (first two) / `*ActivationContext` |
 | Port | `p.SetupHooks(...)` | `OnSignalsAdded`, `OnSignalsDelivered`, `OnClear`, `OnInboundPipe`, `OnOutboundPipe`, `OnInboundUnpipe`, `OnOutboundUnpipe` | per-event context structs |
 
