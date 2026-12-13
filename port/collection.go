@@ -36,11 +36,11 @@ type Collection struct {
 	// Input ports whose counters this collection keeps; counting is set while
 	// that is every port. Kept as a field so a read never touches the port list.
 	// Plain fields: membership must not change while a Run activates components.
-	adopted  int
+	attached int
 	counting bool
 	// Atomic: ports of one collection may be written from different activations.
-	nonEmptyPorts atomic.Int64 // adopted ports holding at least one signal
-	signalsTotal  atomic.Int64 // signals across adopted ports
+	nonEmptyPorts atomic.Int64 // attached ports holding at least one signal
+	signalsTotal  atomic.Int64 // signals across attached ports
 }
 
 // NewCollection creates an empty collection that does not own its ports: adding
@@ -64,7 +64,7 @@ func NewOwningCollection(owner string) *Collection {
 			if p.owner == nil {
 				return "", false
 			}
-			return p.owner.OwnerName(), true
+			return p.owner.ownerName(), true
 		},
 		Attach:   c.attach,
 		Detach:   c.detach,
@@ -110,7 +110,7 @@ func (c *Collection) AnyHasSignals() bool {
 // AllHaveSignals returns true when all ports in the collection have signals.
 func (c *Collection) AllHaveSignals() bool {
 	if c.counting {
-		return c.nonEmptyPorts.Load() == int64(c.adopted)
+		return c.nonEmptyPorts.Load() == int64(c.attached)
 	}
 	return c.Every(func(p *Port) bool {
 		return p.HasSignals()
@@ -169,16 +169,16 @@ func (c *Collection) Filter(predicate Predicate) *Collection {
 	return filtered
 }
 
-// recount sets counting after a membership or adoption change.
+// recount sets counting after a membership or attachment change.
 func (c *Collection) recount() {
-	c.counting = c.adopted > 0 && c.adopted == c.Len()
+	c.counting = c.attached > 0 && c.attached == c.Len()
 }
 
 // attach makes p belong to c; an input port starts reporting to c's counters.
 func (c *Collection) attach(p *Port) {
 	p.owner = c
 	if p.IsInput() {
-		c.adopted++
+		c.attached++
 		c.track(0, p.signals.Len())
 	}
 }
@@ -187,7 +187,7 @@ func (c *Collection) attach(p *Port) {
 func (c *Collection) detach(p *Port) {
 	if p.IsInput() {
 		c.track(p.signals.Len(), 0)
-		c.adopted--
+		c.attached--
 	}
 	p.owner = nil
 }
@@ -204,4 +204,10 @@ func (c *Collection) track(before, after int) {
 	case after == 0:
 		c.nonEmptyPorts.Add(-1)
 	}
+}
+
+// ownerName returns the name of the component that owns the collection, or ""
+// for a view.
+func (c *Collection) ownerName() string {
+	return collection.OwnerName(c.keyedPorts)
 }
