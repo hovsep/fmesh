@@ -7,12 +7,9 @@ import (
 	"sync"
 )
 
-// ActivationResultCollection is a collection of activation results.
-// Thread-safe for concurrent access during activation. All and Find walk the
-// component-name-ordered list as it was when they started, so their loop bodies
-// run without the lock held.
-// The order-independent queries (Any, Every, Count, Filter and the Has* methods)
-// read under the lock and must not change the collection from their predicate.
+// ActivationResultCollection is a thread-safe, name-ordered collection of
+// activation results. All and Find walk a snapshot without the lock held; the
+// other queries hold the read lock, so their predicates must not change it.
 type ActivationResultCollection struct {
 	mu sync.RWMutex
 	// results is sorted by component name, one entry per component.
@@ -28,12 +25,9 @@ func compareName(e *ActivationResult, name string) int { return cmp.Compare(e.co
 
 func byName(a, b *ActivationResult) int { return cmp.Compare(a.componentName, b.componentName) }
 
-// Add adds multiple activation results and returns the collection. A result for
-// a component already in the collection, or repeated later in the same call,
-// replaces the earlier one.
-//
-// The results list is replaced, never changed in place, so an iterator already
-// walking it keeps its snapshot.
+// Add adds activation results and returns the collection; a later result for
+// the same component replaces the earlier one. The list is replaced, never
+// changed in place, so a running iterator keeps its snapshot.
 func (c *ActivationResultCollection) Add(activationResults ...*ActivationResult) *ActivationResultCollection {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -86,17 +80,17 @@ func hasAdjacentDuplicates(sorted []*ActivationResult) bool {
 	return false
 }
 
-// HasActivationErrors tells whether the collection contains at least one activation result with error and respective code.
+// HasActivationErrors reports whether any result is an error (see IsError).
 func (c *ActivationResultCollection) HasActivationErrors() bool {
 	return c.Any((*ActivationResult).IsError)
 }
 
-// HasActivationPanics tells whether the collection contains at least one activation result with panic and respective code.
+// HasActivationPanics reports whether any result is a panic.
 func (c *ActivationResultCollection) HasActivationPanics() bool {
 	return c.Any((*ActivationResult).IsPanic)
 }
 
-// HasActivatedComponents tells when at least one component in the cycle has activated.
+// HasActivatedComponents reports whether any component activated.
 func (c *ActivationResultCollection) HasActivatedComponents() bool {
 	return c.Any((*ActivationResult).Activated)
 }
@@ -114,7 +108,6 @@ func (c *ActivationResultCollection) ByName(name string) *ActivationResult {
 
 // All returns an iterator over the results in component-name order. It walks the
 // list as it was when ranging started, so the loop body may change the collection.
-// It allocates nothing; use slices.Collect(c.All()) for an independent slice.
 func (c *ActivationResultCollection) All() iter.Seq[*ActivationResult] {
 	return func(yield func(*ActivationResult) bool) {
 		for _, ar := range c.snapshot() {

@@ -4,11 +4,8 @@ import (
 	"fmt"
 )
 
-// PanicError is what a recovered panic becomes.
-//
-// Error() is one line naming what was thrown; the stack is deliberately not in
-// the message (a full stack made errors unreadable and ungreppable) and is
-// reached with errors.As and StackTrace.
+// PanicError is what a recovered panic becomes. Error() is one line naming what
+// was thrown; the stack is kept out of it, reachable through StackTrace.
 type PanicError struct {
 	// ComponentName is the component whose activation panicked. Not part of
 	// Error(), which the activation result already prefixes with it.

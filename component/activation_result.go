@@ -6,10 +6,10 @@ import "errors"
 type ActivationResult struct {
 	componentName    string
 	code             ActivationResultCode
-	activationErrors []error // All errors accumulated during activation (component error + any hook errors)
+	activationErrors []error // the activation function's error plus any hook and state errors
 }
 
-// ActivationResultCode denotes specific info about how a component been activated or why not activated at all.
+// ActivationResultCode tells how an activation ended, or why it did not run.
 type ActivationResultCode int
 
 func (a ActivationResultCode) String() string {
@@ -38,33 +38,34 @@ func (a ActivationResultCode) String() string {
 }
 
 const (
-	// ActivationCodeUndefined - the zero value: no code has been set.
+	// ActivationCodeUndefined is the zero value: no code has been set.
 	ActivationCodeUndefined ActivationResultCode = iota
 
-	// ActivationCodeOK - component is activated and did not return any errors.
+	// ActivationCodeOK means the component activated without errors.
 	ActivationCodeOK
 
-	// ActivationCodeNoInput - component is not activated because it has no input set.
+	// ActivationCodeNoInput means the component did not activate: it had no input.
 	ActivationCodeNoInput
 
-	// ActivationCodeReturnedError - component is activated but returned an error.
+	// ActivationCodeReturnedError means the activation function returned an error.
 	ActivationCodeReturnedError
 
-	// ActivationCodePanicked - component is activated, but panicked.
+	// ActivationCodePanicked means the activation function or a hook panicked.
 	ActivationCodePanicked
 
-	// ActivationCodeWaitingForInputsClear - the component waits for specific inputs, but all input signals in the current activation cycle may be cleared (default behavior).
+	// ActivationCodeWaitingForInputsClear means the component waits and drops its
+	// inputs (ErrWaitDroppingInputs).
 	ActivationCodeWaitingForInputsClear
 
-	// ActivationCodeWaitingForInputsKeep - the component waits for signals on specific input ports and wants to keep current input signals for the next cycle.
+	// ActivationCodeWaitingForInputsKeep means the component waits and keeps its
+	// inputs (ErrWaitKeepingInputs).
 	ActivationCodeWaitingForInputsKeep
 
-	// ActivationCodeHookFailed - a hook failed, preventing or disrupting activation.
+	// ActivationCodeHookFailed means an activation hook failed.
 	ActivationCodeHookFailed
 
-	// ActivationCodeStateFailed - the component's state store failed to load,
-	// save, encode or decode its State (see SetStateStore). A failed load skips
-	// the activation function.
+	// ActivationCodeStateFailed means the state store failed (see
+	// SetStateStore). A failed load skips the activation function.
 	ActivationCodeStateFailed
 )
 

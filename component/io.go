@@ -58,9 +58,8 @@ func WithIndexedOutputs(prefix string, startIndex, endIndex int, opts ...port.Op
 	}
 }
 
-// portSide is everything about a component's I/O that depends on which side of it
-// you are on, so the input and output paths can be one implementation instead of
-// two near-identical ones.
+// portSide is what differs between a component's input and output side, so both
+// share one implementation.
 type portSide struct {
 	ports    *port.Collection
 	create   func(string, ...port.Option) (*port.Port, error)
@@ -118,9 +117,8 @@ func (c *Component) addIndexedPorts(direction port.Direction, prefix string, sta
 	return c.attach(side, ports, "add indexed")
 }
 
-// attach adds already-built ports to one side, which owns them. verb names what the
-// caller was doing, and is a constant so the message costs nothing unless Add
-// fails — building it eagerly cost an allocation on every port added.
+// attach adds already-built ports to one side, which owns them. verb is a
+// constant so the error message allocates only when Add fails.
 func (c *Component) attach(side portSide, ports []*port.Port, verb string) error {
 	if err := side.ports.Add(ports...); err != nil {
 		return fmt.Errorf("failed to %s %s ports: %w", verb, side.name, err)
@@ -141,15 +139,13 @@ func (c *Component) attachPorts(direction port.Direction, ports ...*port.Port) e
 }
 
 // AddInputs creates input ports by name and attaches them to the component.
-// Returns an error if any port cannot be created. For a port with port options,
-// use AddInput.
+// For a port with port options, use AddInput.
 func (c *Component) AddInputs(portNames ...string) error {
 	return c.addPorts(port.DirectionIn, portNames...)
 }
 
 // AddOutputs creates output ports by name and attaches them to the component.
-// Returns an error if any port cannot be created. For a port with port options,
-// use AddOutput.
+// For a port with port options, use AddOutput.
 func (c *Component) AddOutputs(portNames ...string) error {
 	return c.addPorts(port.DirectionOut, portNames...)
 }
@@ -188,11 +184,9 @@ func (c *Component) AttachOutputPorts(ports ...*port.Port) error {
 	return c.attachPorts(port.DirectionOut, ports...)
 }
 
-// RemoveInputs removes input ports by name, the reverse of AddInputs and
-// AddInput. Every pipe into a removed port is unpiped first; the port keeps its
-// signals and belongs to no component afterwards. A name the component has no input port
-// for is an error, and then nothing is removed. While the component's mesh
-// runs it fails with fmesh.ErrStructureLocked.
+// RemoveInputs removes input ports by name, unpiping them first; a removed port
+// keeps its signals. An unknown name fails, removing nothing, as does a running
+// mesh (fmesh.ErrStructureLocked).
 func (c *Component) RemoveInputs(portNames ...string) error {
 	return c.removePorts(port.DirectionIn, portNames...)
 }

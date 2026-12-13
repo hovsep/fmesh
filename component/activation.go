@@ -28,11 +28,9 @@ func (c *Component) MaybeActivate(ctx context.Context) *ActivationResult {
 	return c.activate(ctx)
 }
 
-// activate runs the activation function between its hooks.
-//
-// Each stage recovers its own panic, so every hook group fires exactly once and
-// a panic anywhere becomes a Panicked result. AfterActivation runs even when
-// BeforeActivation failed.
+// activate runs the activation function between its hooks. Each stage recovers
+// its own panic, so every hook group fires exactly once; AfterActivation runs
+// even when BeforeActivation failed.
 func (c *Component) activate(ctx context.Context) *ActivationResult {
 	// A failed stage before the function is still an activation: the drain
 	// clears its inputs like any failed activation's, instead of letting them
@@ -135,17 +133,10 @@ func (c *Component) shouldRetry(ctx context.Context, attempt int, err error) boo
 }
 
 // WithRetry is a component option that runs the activation function up to
-// attempts times while it returns an error. The activation fails only when
-// every attempt failed, and its result lists each attempt's error. A panic is
-// never retried, and neither is a waiting-for-inputs result; a panic on a later
-// attempt keeps the errors of the attempts before it. Retrying stops
-// early when the context is done. Activation hooks fire once, around all the
-// attempts. WithRetryIf decides whether to retry and can wait between attempts.
-//
-// Signals a failed attempt put on the output ports are removed before the next
-// attempt, so retries do not pile up outputs. The reset goes through the port:
-// a changed output port is cleared (firing its OnClear hooks) and, if it held
-// signals before the activation, refilled with them (firing OnSignalsAdded).
+// attempts times while it returns an error; the result lists each attempt's
+// error. Panics and waiting results are not retried, and activation hooks fire
+// once around all attempts. Output signals and a stored State are reset before
+// each new attempt, through the port (firing OnClear and OnSignalsAdded).
 func WithRetry(attempts int) Option {
 	return func(c *Component) error {
 		if attempts < 1 {
@@ -157,13 +148,9 @@ func WithRetry(attempts int) Option {
 }
 
 // WithRetryIf is a component option that calls retry after each failed attempt
-// except the last one, with the 1-based attempt number and that attempt's error.
-// Returning false stops the retries, and the activation fails with the errors
-// so far. retry may also wait before the next attempt (backoff); the wait must
-// end when ctx is done.
-//
-// WithRetry still sets the maximum number of attempts. New fails when
-// WithRetryIf is set and WithRetry allows fewer than 2 attempts.
+// but the last, with the 1-based attempt number and its error. Returning false
+// stops retrying. retry may wait (backoff), ending the wait when ctx is done.
+// New fails when WithRetry allows fewer than 2 attempts.
 func WithRetryIf(retry func(ctx context.Context, attempt int, err error) bool) Option {
 	return func(c *Component) error {
 		if retry == nil {

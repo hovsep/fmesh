@@ -5,12 +5,9 @@ import (
 	"maps"
 )
 
-// State is a component's key-value storage that persists across cycles and runs.
-// With a state store (WithStateStore) it is also kept outside the process.
-//
-// It has no locking: sharing one State between components, or touching it from
-// port hooks (which fire on other activation goroutines), races. Copies of a
-// State share its values.
+// State is a component's key-value storage that persists across cycles and runs,
+// and outside the process with WithStateStore. It has no locking: sharing it
+// between components or touching it from port hooks races. Copies share values.
 type State struct {
 	// volatile is the live working copy, lost with the process unless the
 	// backend writes it to a store.
@@ -18,7 +15,6 @@ type State struct {
 	backend  stateBackend
 }
 
-// newState creates a new component state.
 func newState() State {
 	return State{volatile: make(map[string]any), backend: volatileBackend{}}
 }
@@ -38,13 +34,9 @@ func (c *Component) State() State {
 	return c.state
 }
 
-// ResetState resets the component state. A state store stays set and the
-// reset reaches it: the stored keys are deleted at the next commit, or at the
-// next load when the component has not loaded its scope yet (so a reset
-// before the first activation of a new process is not undone by the load).
-// The reset applies to the scope the component saves to next: after a move
-// to another mesh that is the new scope, and the old one keeps its keys, as
-// it does after any move.
+// ResetState resets the component state. A state store stays set, and its
+// stored keys for the scope the component saves to next are deleted at the
+// next commit or load, so a load cannot undo the reset.
 func (c *Component) ResetState() {
 	backend := c.state.backend
 	c.state = newState()
@@ -103,8 +95,8 @@ func (s State) GetTyped[T any](key string) (T, error) {
 	return typed, nil
 }
 
-// SetIfAbsent sets the value for the given key only if the key does not already exist.
-// Returns true if the value was set, false if the key was already present.
+// SetIfAbsent sets the value for key only if it is absent, and reports whether
+// it did.
 func (s State) SetIfAbsent(key string, value any) bool {
 	if _, exists := s.volatile[key]; exists {
 		return false
@@ -119,9 +111,8 @@ func (s State) Upsert(key string, fn func(old any) any) {
 	s.volatile[key] = fn(s.volatile[key])
 }
 
-// Update applies the given function to the value associated with the key
-// only if the key exists in the state.
-// Returns true if the key existed and the function was applied, false otherwise.
+// Update applies fn to the value under key only if the key exists, and reports
+// whether it did.
 func (s State) Update(key string, fn func(old any) any) bool {
 	old, exists := s.volatile[key]
 	if !exists {
