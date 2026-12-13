@@ -6,9 +6,9 @@
 // store. Until then a component has the [Noop] store: State lives only in
 // memory. This package holds the contract, the
 // [Gob] (default) and [JSON] codecs, and the [Noop] and in-memory [Memory]
-// stores; stores that need I/O or extra dependencies (files, Redis,
-// Postgres) live in fmesh-hub.
-// Package statestoretest holds the conformance suite every Store should pass.
+// stores; stores that need I/O or extra dependencies, such as the file store
+// stores/files, live in fmesh-hub. A Store of your own should pass the
+// conformance suite in package statestoretest.
 package statestore
 
 import (
