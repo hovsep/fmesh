@@ -45,6 +45,9 @@ func (r *Registry[T]) Has(name string) bool {
 // InitAll runs every plugin's Init against the target, in name order: plugins
 // register hooks, and hooks fire in registration order.
 func (r *Registry[T]) InitAll(target T) error {
+	if len(r.plugins) == 0 {
+		return nil // sorting the keys of an empty map still allocates
+	}
 	for _, name := range slices.Sorted(maps.Keys(r.plugins)) {
 		if err := r.plugins[name].Init(target); err != nil {
 			return fmt.Errorf("plugin %s initialization failed: %w", name, err)
