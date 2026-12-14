@@ -7,7 +7,7 @@
 // memory. This package holds the contract, the
 // [Gob] (default) and [JSON] codecs, and the [Noop] and in-memory [Memory]
 // stores; stores that need I/O or extra dependencies, such as the file store
-// stores/files, live in fmesh-hub. A Store of your own should pass the
+// plugins/statestore-files, live in fmesh-hub. A Store of your own should pass the
 // conformance suite in package statestoretest.
 package statestore
 

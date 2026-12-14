@@ -56,9 +56,8 @@ is in the release title, not the tag. See the
 
 In [fmesh-hub](https://github.com/hovsep/fmesh-hub), each its own module:
 
-* plugins: [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler), [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire), [cron](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/cron) (mesh), [typecheck](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/typecheck) (port); see [502. Plugins](https://github.com/hovsep/fmesh/wiki/502.-Plugins#ready-made-plugins-in-fmesh-hub)
+* plugins: [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler), [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire), [cron](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/cron) (mesh), [typecheck](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/typecheck) (port), [statestore-files](https://github.com/hovsep/fmesh-hub/tree/main/plugins/statestore-files) (component, keeps `State` in files); see [502. Plugins](https://github.com/hovsep/fmesh/wiki/502.-Plugins#ready-made-plugins-in-fmesh-hub)
 * [export](https://github.com/hovsep/fmesh-hub/tree/main/export): JSON, YAML, DOT, Mermaid, D2 and PlantUML exporters, and the `export.Exporter` interface
-* [stores/files](https://github.com/hovsep/fmesh-hub/tree/main/stores/files): a state store that keeps `State` in files
 
 The `cycle` package appears in the run report: see [402. Inspecting a run](https://github.com/hovsep/fmesh/wiki/402.-Inspecting-a-run).
 
