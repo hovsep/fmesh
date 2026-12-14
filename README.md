@@ -2,13 +2,14 @@
   <img src="./assets/img/logo.png" width="200" height="200" alt="f-mesh"/>
   <h1>F-Mesh</h1>
   <p><em>Flow-Based Programming framework for Go</em></p>
-	
+
 [![CI](https://img.shields.io/github/actions/workflow/status/hovsep/fmesh/ci.yml?branch=main&label=CI)](https://github.com/hovsep/fmesh/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/hovsep/fmesh.svg)](https://pkg.go.dev/github.com/hovsep/fmesh)
 [![Coverage](https://hovsep.github.io/fmesh/coverage.svg)](https://hovsep.github.io/fmesh/)
 [![Latest Release](https://img.shields.io/github/v/release/hovsep/fmesh)](https://github.com/hovsep/fmesh/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 </div>
+
 ---
 
 ## What is F-Mesh?
@@ -209,7 +210,7 @@ More: [401. Scheduling rules](https://github.com/hovsep/fmesh/wiki/401.-Scheduli
 - **Computational graphs**: scientific computing, simulations
 - **Game logic**: entity systems, behavior trees
 - **Batch event processing**: a bounded set of events, processed to the end
-- **Prototyping** dataflow designs
+- **Prototyping**: dataflow designs
 
 ---
 
