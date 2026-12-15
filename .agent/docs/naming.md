@@ -70,7 +70,6 @@ constructor that takes options (`fmesh.New`, `component.New`, `port.NewInput`, `
 | Activation function | `component.WithActivationFunc(f)` |
 | Component description | `component.WithDescription(s)` |
 | Initial state | `component.WithInitialState(fn)` |
-| State store | `component.WithStateStore(store, opts...)` (component only) |
 | Retry | `component.WithRetry(n)`, `component.WithRetryIf(fn)` |
 | Ports with options | `component.WithInput(name, opts...)`, `WithIndexedInputs(prefix, from, to, opts...)` |
 | Port | `port.WithDescription(s)`, `port.WithMeta(k, v)` |
@@ -80,7 +79,7 @@ constructor that takes options (`fmesh.New`, `component.New`, `port.NewInput`, `
 | Mesh config | `fmesh.WithCyclesLimit(n)`, `WithTimeLimit(d)`, `WithErrorHandlingStrategy(s)`, … (the only way to set config) |
 
 Post-construction `Set*` methods exist only where mutation after `New()` is required, e.g.
-`Component.SetLogger`, `InheritLogger`, `SetStateStore`, `SetupHooks` (plugins and observers add
+`Component.SetLogger`, `InheritLogger`, `SetupHooks` (plugins and observers add
 hooks to a mesh someone else built; both return an error, refused while the mesh runs),
 `cycle.Cycle.SetNumber` and `cycle.Group.SetLenLimit`. `ActivationResult` has none: it is built
 whole by `NewActivationResult(name, code, errs...)`, and `Activated()` is derived from the code.

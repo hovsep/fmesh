@@ -48,7 +48,7 @@ var (
 	// another goroutine or further up the same call stack.
 	ErrAlreadyRunning = errors.New("mesh is already running")
 	// ErrStructureLocked is returned by every call that changes a mesh's
-	// structure (components, ports, pipes, hooks, state stores) from BeforeRun
+	// structure (components, ports, pipes, hooks) from BeforeRun
 	// to AfterRun, in every package. It is a guard, not synchronization: a change racing the
 	// start of Run from another goroutine is still a data race.
 	ErrStructureLocked = collection.ErrLocked
