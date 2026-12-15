@@ -55,7 +55,7 @@ is in the release title, not the tag. See the
 
 In [fmesh-hub](https://github.com/hovsep/fmesh-hub), each its own module:
 
-* plugins: [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler), [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire), [cron](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/cron) (mesh), [typecheck](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/typecheck) (port), [statestore](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/statestore) (component: keeps `State` in a store); see [502. Plugins](https://github.com/hovsep/fmesh/wiki/502.-Plugins#ready-made-plugins-in-fmesh-hub)
+* plugins: [profiler](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/profiler), [autowire](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/autowire), [cron](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/cron) (mesh), [typecheck](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/typecheck) (port), [statestore](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/statestore) (component: keeps `State` in a store; [statestore-files](https://pkg.go.dev/github.com/hovsep/fmesh-hub/plugins/statestore-files) is a store for it that keeps `State` in files); see [502. Plugins](https://github.com/hovsep/fmesh/wiki/502.-Plugins#ready-made-plugins-in-fmesh-hub)
 * [export](https://github.com/hovsep/fmesh-hub/tree/main/export): JSON, YAML, DOT, Mermaid, D2, PlantUML and 3D HTML exporters, and the `export.Exporter` interface
 
 The `cycle` package appears in the run report: see [402. Inspecting a run](https://github.com/hovsep/fmesh/wiki/402.-Inspecting-a-run).
