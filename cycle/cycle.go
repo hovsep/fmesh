@@ -77,7 +77,9 @@ func (c *Cycle) AllActivatedAreWaiting() bool {
 	if !c.HasActivatedComponents() {
 		return false
 	}
-	return c.ActivationResults().Every((*component.ActivationResult).IsWaiting)
+	return c.ActivationResults().Every(func(r *component.ActivationResult) bool {
+		return !r.Activated() || r.IsWaiting()
+	})
 }
 
 // AddActivationResults adds activation results. Safe for concurrent use.
