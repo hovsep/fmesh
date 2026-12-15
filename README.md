@@ -108,10 +108,10 @@ func main() {
   goroutines by default. You write no goroutines, channels or locks.
 - **Discrete time.** Execution runs in cycles, like ticks of a clock. This makes runs easy to reason about.
 - **Deterministic runs.** Same input gives the same output, as long as your activation functions
-  are deterministic. (With an inbox, which messages land in which cycle depends on timing.)
+  are deterministic.
 - **Cancellation and deadlines.** `Run(ctx)` passes the context to every activation function and hook.
-- **Long-running meshes.** `WithInbox` takes a channel that delivers signals into a running mesh
-  between cycles. An idle mesh waits for the next message instead of stopping.
+- **Long-running meshes.** The [`feed`](https://github.com/hovsep/fmesh-hub/tree/main/plugins/feed)
+  plugin in fmesh-hub delivers signals from a channel into a running mesh, between cycles.
 - **Persistent state.** `component.WithStateStore` keeps a component's `State` in a store, committed after each
   successful activation and rolled back after a failed one, so a new mesh or process continues
   where the last one stopped.
@@ -180,7 +180,7 @@ _, err := fm.Run(ctx) // errors.Is(err, fmesh.ErrRunCanceled) after cancel()
 Each one surprises people once. The wiki covers them in full.
 
 **1. A component activates only when an input port has signals.** There are no source components.
-You start a mesh by putting signals on inputs (or, during a run, by sending them to its inbox). If you
+You start a mesh by putting signals on inputs (or, during a run, from a `BeforeCycle` hook or the `feed` plugin). If you
 forget, the run does nothing and returns `nil`.
 
 ```go
@@ -217,7 +217,7 @@ More: [401. Scheduling rules](https://github.com/hovsep/fmesh/wiki/401.-Scheduli
 ## Limitations
 
 F-Mesh is **not** a classical FBP system and **not** a streaming engine. A mesh runs until it has
-no work left: the signals it was seeded with, plus what its inbox delivers until the inbox closes.
+no work left: the signals it was seeded with, plus what hooks or plugins put on its inputs while it runs.
 
 - Not suited to long-running activation functions: each one blocks its cycle until it returns
 - No wall-clock events (timers, tickers). The fmesh-hub `cron` plugin schedules by cycle number

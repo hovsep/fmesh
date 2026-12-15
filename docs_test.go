@@ -309,6 +309,8 @@ var docsExternalNames = map[string]bool{
 	"Export": true, "ExportCycle": true,
 	// the profiler and autowire plugins live in fmesh-hub; the wiki shows their entry points (502)
 	"Report": true, "WithBroadcast": true, "WithBroadcastAs": true, "WithPrefixed": true, "WithRule": true,
+	// the feed plugin lives in fmesh-hub; the long-running recipe uses it (602)
+	"WithChannel": true, "WithBatch": true, "WithReadTimeout": true,
 	// placeholder interface in a teaching snippet (sink.Publish, 602)
 	"Publish": true,
 }

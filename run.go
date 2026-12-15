@@ -16,8 +16,7 @@ import (
 // "Scheduling rules"). The context reaches every activation function, hook and
 // the drain; canceling it stops the mesh at the next cycle boundary with
 // ErrRunCanceled, since a running cycle is never interrupted. TimeLimit becomes
-// a deadline on it. With WithInbox an idle mesh waits for the next message
-// instead of stopping.
+// a deadline on it.
 //
 // A Run while another Run of the same mesh is in progress returns
 // ErrAlreadyRunning at once. Between runs outputs are cleared but inputs are
@@ -81,34 +80,15 @@ func (fm *FMesh) Run(ctx context.Context) (ri *RuntimeInfo, runErr error) {
 	}
 }
 
-// runStep runs one cycle and the boundary after it: inbox delivery, the cycle,
-// the stop check (or the wait on the inbox that replaces it) and the drain.
-// It reports whether the run must stop, and with which error.
+// runStep runs one cycle and the boundary after it: the stop check and the
+// drain. It reports whether the run must stop, and with which error.
 func (fm *FMesh) runStep(ctx context.Context) (bool, error) {
-	if err := fm.deliverWaiting(ctx); err != nil {
-		return true, err
-	}
-
 	if err := fm.runCycle(ctx); err != nil {
 		return true, err
 	}
 
-	mustStop, stopErr := fm.mustStop(ctx)
-	var msg Inbound
-	if mustStop {
-		if !fm.canWaitForInbox(stopErr) {
-			fm.logStop(ctx, stopErr)
-			return true, stopErr
-		}
-		m, arrived, err := fm.waitForInbox(ctx, stopErr)
-		if err != nil {
-			return true, err
-		}
-		if !arrived {
-			fm.logStop(ctx, stopErr)
-			return true, stopErr
-		}
-		msg = m
+	if mustStop, stopErr := fm.mustStop(ctx); mustStop {
+		return true, stopErr
 	}
 
 	if err := fm.drainComponents(ctx); err != nil {
@@ -116,31 +96,7 @@ func (fm *FMesh) runStep(ctx context.Context) (bool, error) {
 	}
 
 	fm.livelock.takeBaseline()
-
-	// After the drain, so the message lands at the same boundary as the ones
-	// deliverWaiting reads, and after the baseline, so the livelock detector
-	// sees it as progress.
-	if mustStop {
-		if err := fm.deliver(ctx, msg); err != nil {
-			return true, err
-		}
-	}
 	return false, nil
-}
-
-// canWaitForInbox reports whether a run that must stop with stopErr waits on the
-// inbox instead. Only an idle mesh waits: one where nothing activated, or which
-// is livelocked, since only input from outside can move either. A mesh at its
-// cycle limit stops, because it could not run the cycle a message needs.
-func (fm *FMesh) canWaitForInbox(stopErr error) bool {
-	if fm.inbox == nil {
-		return false
-	}
-	if stopErr != nil && !errors.Is(stopErr, ErrLivelockDetected) {
-		return false
-	}
-	lastCycle := fm.runtimeInfo.Cycles.Last()
-	return fm.config.CyclesLimit == 0 || lastCycle.Number() < fm.config.CyclesLimit
 }
 
 func (fm *FMesh) cleanUpPreviousRun(ctx context.Context) error {
@@ -154,7 +110,6 @@ func (fm *FMesh) cleanUpPreviousRun(ctx context.Context) error {
 	fm.runtimeInfo.markStarted()
 
 	fm.livelock = newLivelockDetector(fm.components, fm.config.LivelockThreshold)
-	fm.inbox = fm.config.Inbox
 	return nil
 }
 
