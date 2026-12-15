@@ -17,7 +17,7 @@ so it runs last, after `afterRun` and the runtime info reset, on every return pa
 `AfterRun`. The component collection gets `fm.running.Load` as its `locked` func, each component
 passes its `structureLocked` to its two port collections, and a port asks its owner. Adding,
 removing, attaching or detaching components or ports, `PipeTo`/`Unpipe`/`UnpipeAll` (either end),
-`SetupHooks` at every level and `SetStateStore` fail with `ErrStructureLocked` (=
+`SetupHooks` at every level fail with `ErrStructureLocked` (=
 `internal/collection.ErrLocked`) and change nothing, whether called from an activation, a hook or
 another goroutine. The `With*` options are not checked: they run before the object joins a mesh.
 The lock is per mesh: a mesh built and run inside an activation is not locked. It is a guard, not
@@ -113,23 +113,19 @@ read by your own goroutine (the same pattern streams history to disk or a store)
 
 `activate` runs these stages. Each recovers its own panic, so no stage re-runs:
 
-1. State load (`stateBackend.load`, a no-op without a state store). If it fails, the activation
-   function is skipped and the result is `StateFailed`.
-2. `BeforeActivation` hooks. If one fails, the activation function is skipped and the result is
+1. `BeforeActivation` hooks. If one fails, the activation function is skipped and the result is
    `HookFailed`.
-3. The activation function.
-4. `AfterActivation` hooks — run exactly once, whatever happened before.
-5. State settle (`stateBackend.settle`): commit or roll back, see Component state below. A failed
-   commit turns the result into `StateFailed`.
+2. The activation function.
+3. `AfterActivation` hooks — run exactly once, whatever happened before.
 
 Result codes (`component/activation_result.go`): `OK`, `NoInput`, `ReturnedError`, `Panicked`,
-`WaitingForInputsClear`, `WaitingForInputsKeep`, `HookFailed`, `StateFailed`.
+`WaitingForInputsClear`, `WaitingForInputsKeep`, `HookFailed`.
 
 - A panic in the function or a hook is recovered with its stack and becomes a `Panicked` result
   carrying a `*component.PanicError`. A component panic never crashes the mesh; the error strategy
   decides whether the run stops.
 - How hook failures and hook panics re-code the result: [hooks.md](hooks.md).
-- `IsError()` is true for `ReturnedError`, `HookFailed` and `StateFailed`, so hook and state store
+- `IsError()` is true for `ReturnedError` and `HookFailed`, so hook
   failures stop the mesh under `StopOnFirstErrorOrPanic` and surface in `Run`'s error.
 
 ## Waiting-for-inputs protocol
@@ -266,9 +262,8 @@ complexity classes are what lasts.
 
 ## Component state
 
-`component.State` is a struct (one field on `Component`): a `volatile` map, the live working
-copy, plus a `stateBackend`. It persists across cycles and `Run`s; only `ResetState()` resets it,
-and `WithInitialState` seeds it. It needs no locks: a component activates at most once per cycle,
+`component.State` is a struct around a map (one field on `Component`). It persists across cycles
+and `Run`s; only `ResetState()` resets it, and `WithInitialState` seeds it. It needs no locks: a component activates at most once per cycle,
 in one goroutine.
 
 API: `Has`, `Get`, `GetOrDefault`, `Set`, `SetIfAbsent`, `Upsert` (creates if missing), `Update`
@@ -276,18 +271,9 @@ API: `Has`, `Get`, `GetOrDefault`, `Set`, `SetIfAbsent`, `Upsert` (creates if mi
 `GetTyped[T](key)` (error on a missing key or wrong type). There is deliberately no panicking
 `Must` twin — return the error from the activation function.
 
-**State store** (`component/statestore.go`; `Store`/`Codec`, `Memory`, `Noop`, `Gob`, `JSON` in
-`statestore/`, conformance suite in `statestore/statestoretest`):
-opt-in write-back, set per component by `component.WithStateStore(store, opts...)` or
-`SetStateStore`; the mesh has no store API. Backends: `volatileBackend` (default, also what
-`statestore.Noop{}` sets) does and encodes nothing; `*stateSync` writes back.
-- **Load** in `activate`, before `BeforeActivation`, once per scope (`StateScope()`: prefix + mesh
-  name + `/` + component name, so again after a move to another mesh). Stored values win; keys the
-  store lacks are saved at once. Failure → `ActivationCodeStateFailed`, function skipped.
-- **Settle** after `AfterActivation`: commit on OK/waiting with `context.WithoutCancel`, roll back
-  otherwise or on a failed save.
-- **Retry**: `runActivationFunc` restores the encoded state between attempts, keeping the Go values
-  of keys that still hold their snapshot value. Without a store it restores a shallow copy of the
-  map (`State.snapshot`/`restore`).
-- **`ResetState`** sets `resetPending`: a load replaces the stored keys instead of loading them;
-  the next commit clears the mark, a rollback drops it.
+**Retry**: `runActivationFunc` takes a shallow copy of the map before the first attempt and
+restores it in place (`State.snapshot`/`restore`) before each new one.
+
+**Persistence** is not core: the fmesh-hub `statestore` plugin loads `State` in a
+`BeforeActivation` hook and commits or rolls it back in an `AfterActivation` hook, through the
+public `State` API. Keep core `State` free of codecs, stores and scopes.

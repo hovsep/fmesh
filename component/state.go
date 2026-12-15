@@ -5,18 +5,15 @@ import (
 	"maps"
 )
 
-// State is a component's key-value storage that persists across cycles and runs,
-// and outside the process with WithStateStore. It has no locking: sharing it
-// between components or touching it from port hooks races. Copies share values.
+// State is a component's in-memory key-value storage that persists across
+// cycles and runs. It has no locking: sharing it between components or
+// touching it from port hooks races. Copies share values.
 type State struct {
-	// volatile is the live working copy, lost with the process unless the
-	// backend writes it to a store.
-	volatile map[string]any
-	backend  stateBackend
+	values map[string]any
 }
 
 func newState() State {
-	return State{volatile: make(map[string]any), backend: volatileBackend{}}
+	return State{values: make(map[string]any)}
 }
 
 // WithInitialState is a component constructor option that initializes the component state.
@@ -34,30 +31,25 @@ func (c *Component) State() State {
 	return c.state
 }
 
-// ResetState resets the component state. A state store stays set, and its
-// stored keys for the scope the component saves to next are deleted at the
-// next commit or load, so a load cannot undo the reset.
+// ResetState resets the component state.
 func (c *Component) ResetState() {
-	backend := c.state.backend
 	c.state = newState()
-	c.state.backend = backend
-	backend.reset()
 }
 
 // Has checks if the given key exists in the state.
 func (s State) Has(key string) bool {
-	_, exists := s.volatile[key]
+	_, exists := s.values[key]
 	return exists
 }
 
 // Get returns the value by key or nil when the key does not exist.
 func (s State) Get(key string) any {
-	return s.volatile[key]
+	return s.values[key]
 }
 
 // GetOrDefault returns the value by key or defaultValue when the key does not exist.
 func (s State) GetOrDefault(key string, defaultValue any) any {
-	if value, exists := s.volatile[key]; exists {
+	if value, exists := s.values[key]; exists {
 		return value
 	}
 
@@ -66,25 +58,25 @@ func (s State) GetOrDefault(key string, defaultValue any) any {
 
 // Set sets the value for the given key.
 func (s State) Set(key string, value any) {
-	s.volatile[key] = value
+	s.values[key] = value
 }
 
 // All returns a copy of every key and value. Mutating it does not affect the
 // state.
 func (s State) All() map[string]any {
-	return maps.Clone(s.volatile)
+	return maps.Clone(s.values)
 }
 
 // Delete deletes the key.
 func (s State) Delete(key string) {
-	delete(s.volatile, key)
+	delete(s.values, key)
 }
 
 // GetTyped returns the value under key as T, or an error when the key is
 // missing or holds another type.
 func (s State) GetTyped[T any](key string) (T, error) {
 	var zero T
-	val, exists := s.volatile[key]
+	val, exists := s.values[key]
 	if !exists {
 		return zero, fmt.Errorf("state key %q not found", key)
 	}
@@ -98,45 +90,45 @@ func (s State) GetTyped[T any](key string) (T, error) {
 // SetIfAbsent sets the value for key only if it is absent, and reports whether
 // it did.
 func (s State) SetIfAbsent(key string, value any) bool {
-	if _, exists := s.volatile[key]; exists {
+	if _, exists := s.values[key]; exists {
 		return false
 	}
-	s.volatile[key] = value
+	s.values[key] = value
 	return true
 }
 
 // Upsert replaces the value under key with fn applied to it, creating the key
 // when absent (fn then receives nil).
 func (s State) Upsert(key string, fn func(old any) any) {
-	s.volatile[key] = fn(s.volatile[key])
+	s.values[key] = fn(s.values[key])
 }
 
 // Update applies fn to the value under key only if the key exists, and reports
 // whether it did.
 func (s State) Update(key string, fn func(old any) any) bool {
-	old, exists := s.volatile[key]
+	old, exists := s.values[key]
 	if !exists {
 		return false
 	}
-	s.volatile[key] = fn(old)
+	s.values[key] = fn(old)
 	return true
 }
 
 // UpdateAndGet is Upsert that also returns the stored value. Like Upsert and
 // unlike Update, it creates the key when absent: fn then receives nil.
 func (s State) UpdateAndGet(key string, fn func(old any) any) any {
-	updated := fn(s.volatile[key])
-	s.volatile[key] = updated
+	updated := fn(s.values[key])
+	s.values[key] = updated
 	return updated
 }
 
 // snapshot returns a shallow copy of the values, for WithRetry.
-func (s State) snapshot() map[string]any { return maps.Clone(s.volatile) }
+func (s State) snapshot() map[string]any { return maps.Clone(s.values) }
 
 // restore sets the values back to snapshot in place, so a State the
 // activation function holds stays valid. Values are shared with the snapshot:
 // a value changed in place is not restored.
 func (s State) restore(snapshot map[string]any) {
-	clear(s.volatile)
-	maps.Copy(s.volatile, snapshot)
+	clear(s.values)
+	maps.Copy(s.values, snapshot)
 }
