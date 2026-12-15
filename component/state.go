@@ -129,3 +129,14 @@ func (s State) UpdateAndGet(key string, fn func(old any) any) any {
 	s.volatile[key] = updated
 	return updated
 }
+
+// snapshot returns a shallow copy of the values, for WithRetry.
+func (s State) snapshot() map[string]any { return maps.Clone(s.volatile) }
+
+// restore sets the values back to snapshot in place, so a State the
+// activation function holds stays valid. Values are shared with the snapshot:
+// a value changed in place is not restored.
+func (s State) restore(snapshot map[string]any) {
+	clear(s.volatile)
+	maps.Copy(s.volatile, snapshot)
+}
