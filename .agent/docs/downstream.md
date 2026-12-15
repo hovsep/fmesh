@@ -6,7 +6,7 @@ evidence that a public symbol is unused.** Two sibling repos use the public API:
 | Repo | Contents |
 |---|---|
 | [`hovsep/fmesh-examples`](https://github.com/hovsep/fmesh-examples) | Every documented example. One Go module (`basics/`, `patterns/`, `simulation/`, `graphics/`, `web/`, `internal/`) that imports the hub's `export/dot` and `plugins/autowire`. `e2e/` is a separate browser-test module that does not import fmesh. |
-| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `export` (the exporters of wiki `701.-Export`: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`), `plugins/autowire`, `plugins/cron`, `plugins/feed`, `plugins/profiler`, `plugins/typecheck`, `stores/files`, `tools/debugger`, `tools/expr2mesh`. Each pins fmesh in its own `go.mod` (a release or a pseudo-version of a `main` commit). |
+| [`hovsep/fmesh-hub`](https://github.com/hovsep/fmesh-hub) | Extensions, one Go module per directory: `export` (the exporters of wiki `701.-Export`: `json`, `yaml`, `dot`, `mermaid`, `d2`, `plantuml`, `three`), `plugins/autowire`, `plugins/cron`, `plugins/feed`, `plugins/profiler`, `plugins/typecheck`, `stores/files`, `tools/debugger`, `tools/expr2mesh`. Each pins fmesh in its own `go.mod` (a release or a pseudo-version of a `main` commit). |
 
 ## Before deleting any exported symbol
 
