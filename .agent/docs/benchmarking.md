@@ -123,7 +123,7 @@ property is CoW: a mutating-style method returns a new value and leaves the rece
 metadata) untouched. Targets live beside the code they guard: `FuzzSignalCoW`
 (`signal/signal_fuzz_test.go`), `FuzzGroupOps`, `FuzzGroupBranches` (`signal/group_fuzz_test.go`),
 `FuzzCollectionNameLookup` (`port/collection_fuzz_test.go`), `FuzzCollectionCounters`
-(`port/collection_counters_test.go`). `make fuzz` runs only the first two.
+(`port/collection_counters_test.go`). `make fuzz` runs all five, 30s each.
 
 - The seed corpus runs under plain `go test ./...` (fast, deterministic) — treat it like a table
   test.

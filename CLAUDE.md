@@ -30,7 +30,7 @@ make fmt       # go fmt ./...  (rewrites files)
 make fmt-check # gofmt -l, fails if anything needs formatting
 make cover     # coverage with -coverpkg=./..., the figure published to GitHub Pages
 make bench     # benchmarks with -benchmem, no unit tests (benchmarking.md)
-make fuzz      # FuzzSignalCoW and FuzzGroupOps, 30s each
+make fuzz      # all 5 fuzz targets (signal, port), 30s each
 make deps      # go mod tidy
 ```
 

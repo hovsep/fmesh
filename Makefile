@@ -17,8 +17,11 @@ bench:
 	go test -run=^$$ -bench=. -benchmem ./...
 
 fuzz:
-	go test -run=^$$ -fuzz=FuzzSignalCoW -fuzztime=30s ./signal/
-	go test -run=^$$ -fuzz=FuzzGroupOps -fuzztime=30s ./signal/
+	go test -run=^$$ -fuzz=^FuzzSignalCoW$$ -fuzztime=30s ./signal/
+	go test -run=^$$ -fuzz=^FuzzGroupOps$$ -fuzztime=30s ./signal/
+	go test -run=^$$ -fuzz=^FuzzGroupBranches$$ -fuzztime=30s ./signal/
+	go test -run=^$$ -fuzz=^FuzzCollectionNameLookup$$ -fuzztime=30s ./port/
+	go test -run=^$$ -fuzz=^FuzzCollectionCounters$$ -fuzztime=30s ./port/
 
 # -coverpkg=./... because the integration suites live in their own packages and
 # contribute nothing to the figures without it — the per-package numbers land in
