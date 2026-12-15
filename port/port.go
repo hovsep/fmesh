@@ -174,8 +174,8 @@ func (p *Port) PutSignals(signals ...*signal.Signal) error {
 }
 
 // PutSignalGroupsContext is PutSignalGroups with a context for the
-// OnSignalsAdded hook, for engine code that delivers signals during a run: the
-// mesh inbox and the restore of outputs between retry attempts. Like every port
+// OnSignalsAdded hook, for code that delivers signals during a run, such as a
+// cycle hook or the restore of outputs between retry attempts. Like every port
 // method it is not safe for concurrent use.
 func (p *Port) PutSignalGroupsContext(ctx context.Context, signalGroups ...*signal.Group) error {
 	p.mustExist()

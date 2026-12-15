@@ -41,7 +41,7 @@ the exact `*slog.Logger` that was passed in.
 
 Seeding methods take no context (`PutSignals`; see CLAUDE.md "Context"). When code must call one
 during a run and pass the run context to its hooks, add a `<Method>Context(ctx, ...)` variant with
-ctx first, as `database/sql` does: `port.PutSignalGroupsContext` (used by the mesh inbox, whose messages carry a group, and by the restore of outputs between retry attempts). Add one
+ctx first, as `database/sql` does: `port.PutSignalGroupsContext` (used by the restore of outputs between retry attempts, and by cycle hooks and plugins that deliver groups during a run, such as fmesh-hub's `feed`). Add one
 only for a real caller; `PutSignals` and `PutPayloads` have none.
 
 ## Metadata operations
@@ -77,7 +77,7 @@ constructor that takes options (`fmesh.New`, `component.New`, `port.NewInput`, `
 | Logger | `fmesh.WithLogger(l)`, `component.WithLogger(l)` |
 | Hooks | `fmesh.WithHooks(fn)`, `component.WithHooks(fn)`, `port.WithHooks(fn)` |
 | Plugins | `fmesh.WithPlugins(...)`, `component.WithPlugins(...)`, `port.WithPlugins(...)` |
-| Mesh config | `fmesh.WithCyclesLimit(n)`, `WithTimeLimit(d)`, `WithErrorHandlingStrategy(s)`, `WithInbox(ch)`, … (the only way to set config) |
+| Mesh config | `fmesh.WithCyclesLimit(n)`, `WithTimeLimit(d)`, `WithErrorHandlingStrategy(s)`, … (the only way to set config) |
 
 Post-construction `Set*` methods exist only where mutation after `New()` is required, e.g.
 `Component.SetLogger`, `InheritLogger`, `SetStateStore`, `SetupHooks` (plugins and observers add

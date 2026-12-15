@@ -43,10 +43,9 @@ Steps:
    in component-name order (deterministic errors). An empty mesh fails here with
    `fmesh.ErrNoComponents`, so it never runs a cycle and user `BeforeRun` hooks do not fire.
 3. An already-canceled context stops here: **zero** cycles run.
-4. **Loop** (`runStep`): `deliverWaiting` → `runCycle` → `mustStop` → `drainComponents`. Stop
+4. **Loop** (`runStep`): `runCycle` → `mustStop` → `drainComponents`. Stop
    conditions are checked **before** the drain, so the final cycle's outputs are not flushed.
-   With an inbox (`WithInbox`, see "Inbox" below), a natural stop or a livelock waits on the
-   inbox instead of stopping.
+   The core never waits for input from outside: a cycle that activates nothing is a natural stop.
 5. **`afterRun` hooks** fire in a defer, with the **caller's** context (a fired time limit would
    leave the run context done). Their error is joined to the run's own error, if it has one.
 6. **Runtime info reset** — a defer of its own, registered before the `afterRun` one so it runs
@@ -199,7 +198,7 @@ a no-op.
      taken before the drain and would miss it). A waiter writing nothing, or only to unpiped
      ports, repeats the same cycle **as long as activation depends only on inputs**.
    - False positives: a waiter that proceeds because of its `State()`, the clock or the outside
-     world (with an open inbox the mesh waits instead of failing), and a hook that swaps signals
+     world, and a hook that swaps signals
      one for one. False negative: a keeping waiter that writes to a piped port on every wait runs
      to the cycle/time limit. Waiters that *drop* inputs never stall: next cycle they have no
      input, unless what they wrote loops back to their own inputs.
@@ -207,37 +206,15 @@ a no-op.
 In tests that expect a limit: with defaults, an infinite busy mesh stops after 1000 cycles or 5s,
 whichever comes first; a stalled mesh stops after 2 cycles via livelock detection.
 
-### Inbox (`inbox.go`, `WithInbox`)
+### Input during a run
 
-The only way into a running mesh. `config.Inbox` is copied to `fm.inbox` in `cleanUpPreviousRun`
-and set to nil once a receive sees it closed, so a closed inbox costs nothing for the rest of the
-run and the next run starts from the configured channel again (still closed: no waiting).
-- **When it is read.** Only on the `Run` goroutine, between cycles, so ports keep their "touched
-  only by the run loop" invariant and need no lock. `deliverWaiting` runs before every
-  `runCycle` (so after the previous drain and baseline, and once after `BeforeRun`): it receives
-  at most `max(len(inbox), 1)` messages without blocking, so a sender faster than the mesh cannot
-  starve the next cycle, and an unbuffered inbox with a blocked sender still delivers.
-- **Idle waits.** `canWaitForInbox`: when `mustStop` says stop with `nil` (natural) or
-  `ErrLivelockDetected`, the inbox is open and the cycle limit leaves room for another cycle,
-  `waitForInbox` blocks on the inbox and `ctx.Done()`. Closed → the original stop result. Context
-  → `contextError` (time limit or cancel). Message → drain, baseline, then deliver it, so the
-  livelock detector counts it as progress; `deliverWaiting` reads the rest at the top of the next
-  step. Waiting runs no cycle; each idle spell leaves the one empty cycle (or the livelocked
-  cycles) that triggered it in the history. The drain is skipped when stopping, as before, so a
-  livelocked mesh whose inbox closes leaves its outputs on the output ports exactly as without an
-  inbox. A drain failure after a message arrived stops the run and drops that message too.
-- **Waiters reach the wait only through livelock detection.** A component returning
-  `ErrWaitKeepingInputs` activates every cycle, so the cycle is never empty. With detection off
-  the mesh busy-spins to the cycle/time limit instead of waiting. A message that does not satisfy
-  the waiter costs `threshold` more cycles before the next wait.
-- **Determinism**: per-boundary batches depend on timing; order within and after a batch follows
-  the usual rules.
-- **Delivery** (`deliver`) resolves `Component`/`Port` by name through `InputByName` (so an output
-  port name is "no input port") and puts via `port.PutSignalGroupsContext`, so `OnSignalsAdded` gets
-  the run context and a failing hook rolls the port back. Any failure, or a nil `Signals`, stops
-  the run with `ErrInboxDeliveryFailed`; the failing message is dropped, the rest stay on the
-  channel. An empty group is skipped (no hook call).
-- The mesh never closes the inbox and never writes to it. The buffer is the backpressure.
+Ports are touched only by the run loop, so they need no lock. Code on the `Run` goroutine between
+cycles (a `BeforeCycle` hook, after the previous drain and baseline) may put signals on inputs,
+with `port.PutSignalGroupsContext` so `OnSignalsAdded` gets the run context. Anything off the
+`Run` goroutine is a data race; a put from `AfterCycle` on an activated component's input is
+cleared by the drain. Delivery from other goroutines is the fmesh-hub `plugins/feed` plugin: a `BeforeCycle`
+hook that reads a channel without waiting (or up to a timeout). It needs no core support, and the
+mesh never waits for it.
 
 ### Cancellation is cooperative
 
