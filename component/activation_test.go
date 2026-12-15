@@ -619,6 +619,46 @@ func TestComponent_WithRetry(t *testing.T) {
 		assert.ErrorAs(t, result.Err(), &panicErr)
 	})
 
+	t.Run("every attempt starts from the State the activation found", func(t *testing.T) {
+		var seen []any
+		c, err := New("c1", WithInputs("i1"), WithRetry(3),
+			WithInitialState(func(s State) { s.Set("n", 0) }),
+			WithActivationFunc(func(_ context.Context, this *Component) error {
+				seen = append(seen, this.State().Get("n"))
+				this.State().Set("n", this.State().Get("n").(int)+1)
+				this.State().Set("tmp", true)
+				if len(seen) < 3 {
+					return errBoom
+				}
+				return nil
+			}))
+		require.NoError(t, err)
+		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
+
+		state := c.State()
+		result := c.MaybeActivate(context.Background())
+
+		require.False(t, result.IsError())
+		assert.Equal(t, []any{0, 0, 0}, seen)
+		assert.Equal(t, map[string]any{"n": 1, "tmp": true}, c.State().All())
+		assert.Equal(t, 1, state.Get("n"), "restored in place: a State held before stays valid")
+	})
+
+	t.Run("a failed retry keeps the last attempt's State", func(t *testing.T) {
+		c, err := New("c1", WithInputs("i1"), WithRetry(2),
+			WithInitialState(func(s State) { s.Set("n", 0) }),
+			WithActivationFunc(func(_ context.Context, this *Component) error {
+				this.State().Set("n", this.State().Get("n").(int)+1)
+				return errBoom
+			}))
+		require.NoError(t, err)
+		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
+
+		c.MaybeActivate(context.Background())
+
+		assert.Equal(t, 1, c.State().Get("n"), "only attempts before the last are undone")
+	})
+
 	t.Run("rejects fewer than one attempt", func(t *testing.T) {
 		_, err := New("c1", WithRetry(0))
 		require.ErrorContains(t, err, "retry attempts must be at least 1")

@@ -287,6 +287,7 @@ opt-in write-back, set per component by `component.WithStateStore(store, opts...
 - **Settle** after `AfterActivation`: commit on OK/waiting with `context.WithoutCancel`, roll back
   otherwise or on a failed save.
 - **Retry**: `runActivationFunc` restores the encoded state between attempts, keeping the Go values
-  of keys that still hold their snapshot value.
+  of keys that still hold their snapshot value. Without a store it restores a shallow copy of the
+  map (`State.snapshot`/`restore`).
 - **`ResetState`** sets `resetPending`: a load replaces the stored keys instead of loading them;
   the next commit clears the mark, a rollback drops it.

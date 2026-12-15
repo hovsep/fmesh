@@ -75,15 +75,20 @@ func (c *Component) runActivationFunc(ctx context.Context) (result *ActivationRe
 		}
 	}()
 
-	// With a state store, State goes back to how the activation found it
-	// before each new attempt.
+	// State goes back to how the activation found it before each new attempt:
+	// through the store's encoded snapshot with a state store, as a shallow
+	// copy without one.
 	var state map[string][]byte
+	var plain map[string]any
 	if c.attempts > 1 {
 		snapshot, err := c.state.backend.snapshot(c)
 		if err != nil {
 			return c.newResult(ActivationCodeStateFailed, err)
 		}
 		state = snapshot
+		if state == nil {
+			plain = c.state.snapshot()
+		}
 	}
 
 	for attempt := 1; ; attempt++ {
@@ -116,6 +121,8 @@ func (c *Component) runActivationFunc(ctx context.Context) (result *ActivationRe
 			if restoreErr := c.state.backend.restore(c, state); restoreErr != nil {
 				return c.newResult(ActivationCodeStateFailed, append(failures, restoreErr)...)
 			}
+		} else {
+			c.state.restore(plain)
 		}
 	}
 }
@@ -136,8 +143,9 @@ func (c *Component) shouldRetry(ctx context.Context, attempt int, err error) boo
 // attempts times while it returns an error; the result lists each attempt's
 // error. Panics and waiting results are not retried, and activation hooks fire
 // once around all attempts. Before each new attempt, output signals are reset
-// through the port (firing OnClear and OnSignalsAdded) and a stored State is
-// rolled back. Retrying stops when ctx is done; a panic keeps the errors of
+// through the port (firing OnClear and OnSignalsAdded) and State is set back to
+// the keys and values the activation found (without a state store a shallow
+// copy: a value changed in place stays changed). Retrying stops when ctx is done; a panic keeps the errors of
 // earlier attempts.
 func WithRetry(attempts int) Option {
 	return func(c *Component) error {
