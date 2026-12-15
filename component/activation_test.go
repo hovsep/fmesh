@@ -678,6 +678,31 @@ func TestComponent_WithRetry(t *testing.T) {
 		assert.NotContains(t, result.Errors()[1].Error(), "component returned an error")
 	})
 
+	t.Run("a failing put-back of earlier outputs ends the retries as Failed", func(t *testing.T) {
+		calls := 0
+		c, err := New("c1", WithInputs("i1"), WithOutputs("o1"), WithRetry(3),
+			WithActivationFunc(fails(3, &calls, nil)))
+		require.NoError(t, err)
+		require.NoError(t, c.OutputByName("o1").PutPayloads("earlier"))
+		require.NoError(t, c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
+			h.OnSignalsAdded(func(_ context.Context, ac *port.SignalsAddedContext) error {
+				if ac.SignalsAdded[0].Payload() == "earlier" {
+					return errors.New("no put-back")
+				}
+				return nil
+			})
+		}))
+		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
+
+		result := c.MaybeActivate(context.Background())
+
+		assert.Equal(t, ActivationCodeFailed, result.Code())
+		assert.Equal(t, 1, calls, "no attempt after a failed reset")
+		require.Len(t, result.Errors(), 2)
+		require.ErrorContains(t, result.Errors()[1], `failed to reset output port "o1" between attempts`)
+		require.ErrorContains(t, result.Errors()[1], "no put-back")
+	})
+
 	t.Run("the output reset hooks get the activation context", func(t *testing.T) {
 		type ctxKey struct{}
 		ctx := context.WithValue(context.Background(), ctxKey{}, "run")

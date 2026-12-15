@@ -5,6 +5,7 @@ import (
 
 	"github.com/hovsep/fmesh/component"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGroup_Add(t *testing.T) {
@@ -166,6 +167,18 @@ func TestGroup_Filter(t *testing.T) {
 		assert.Equal(t, 5, filtered.lenLimit)
 		assert.False(t, filtered.Meta().Has("k"))
 	})
+}
+
+func TestGroup_ByNumber(t *testing.T) {
+	t.Parallel()
+	// With a length limit the front is evicted, so position and number differ.
+	group := NewGroup().SetLenLimit(2).Add(New().SetNumber(1), New().SetNumber(2), New().SetNumber(3))
+
+	require.NotNil(t, group.ByNumber(3))
+	assert.Equal(t, 3, group.ByNumber(3).Number())
+	assert.Equal(t, 2, group.ByNumber(2).Number())
+	assert.Nil(t, group.ByNumber(1), "evicted")
+	assert.Nil(t, group.ByNumber(7), "never added")
 }
 
 func TestGroup_PromotedReadSurface(t *testing.T) {

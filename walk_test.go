@@ -67,9 +67,12 @@ func TestFMesh_Walk(t *testing.T) {
 	})
 
 	t.Run("stops at the first error", func(t *testing.T) {
-		v := &recordingVisitor{failOn: "port a.z"}
-		require.Error(t, walkTestMesh(t).Walk(v))
-		assert.Equal(t, "port a.z", v.events[len(v.events)-1])
+		// One case per visit kind: each has its own early return.
+		for _, failOn := range []string{"mesh m", "component a", "port a.z", "pipe a.out -> b.in"} {
+			v := &recordingVisitor{failOn: failOn}
+			require.Error(t, walkTestMesh(t).Walk(v), failOn)
+			assert.Equal(t, failOn, v.events[len(v.events)-1])
+		}
 	})
 
 	t.Run("empty mesh visits only the mesh", func(t *testing.T) {

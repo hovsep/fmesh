@@ -189,6 +189,10 @@ func TestDocs_NoRemovedMethodNames(t *testing.T) {
 		"PutSignalsOnEach", "PipeEachTo", "ContainsPayloadFunc", "Reduce", "Without",
 		"NewInputGroup", "NewOutputGroup",
 		"ForEach", "ForEachIf", "AllOrdered", "AllPayloads", "Each",
+		"ParentMesh", "SetParentMesh", "ParentComponent", "SetParentComponent",
+		"WithInbox",
+		"WithStateStore", "SetStateStore", "HasStateStore", "InheritStateStore",
+		"WithStateCodec", "WithStateScopePrefix",
 	}
 	banned := make(map[string]bool, len(removed))
 	for _, name := range removed {
