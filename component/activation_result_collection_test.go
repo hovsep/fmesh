@@ -41,7 +41,7 @@ func TestActivationResultCollection_Add(t *testing.T) {
 			args: args{
 				activationResults: []*ActivationResult{
 					NewActivationResult("c1", ActivationCodeOK),
-					NewActivationResult("c2", ActivationCodeReturnedError, errors.New("oops")),
+					NewActivationResult("c2", ActivationCodeFailed, errors.New("oops")),
 				},
 			},
 			assertions: func(t *testing.T, collection *ActivationResultCollection) {
@@ -99,13 +99,13 @@ func TestActivationResultCollection_Add(t *testing.T) {
 			),
 			args: args{
 				activationResults: []*ActivationResult{
-					NewActivationResult("c3", ActivationCodeReturnedError, errors.New("oops")),
+					NewActivationResult("c3", ActivationCodeFailed, errors.New("oops")),
 					NewActivationResult("c2", ActivationCodeOK),
 				},
 			},
 			assertions: func(t *testing.T, collection *ActivationResultCollection) {
 				assert.Equal(t, 3, collection.Len())
-				assert.Equal(t, ActivationCodeReturnedError, collection.ByName("c3").Code())
+				assert.Equal(t, ActivationCodeFailed, collection.ByName("c3").Code())
 				assert.Equal(t, "c2", slices.Collect(collection.All())[1].ComponentName())
 			},
 		},
