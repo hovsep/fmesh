@@ -235,7 +235,8 @@ sent before a wait, shared payloads, lost work when one component fails) are lis
 - **[Wiki](https://github.com/hovsep/fmesh/wiki)**: full guide. Source is in [`docs/wiki`](docs/wiki); edit it by PR.
 - **[Examples](https://github.com/hovsep/fmesh-examples)**: working programs.
 - **[fmesh-hub](https://github.com/hovsep/fmesh-hub)**: ready-made plugins (profiler, autowire, cron,
-  typecheck), exporters (JSON, YAML, DOT, Mermaid, D2, PlantUML) and state stores, each its own module.
+  typecheck), exporters (JSON, YAML, DOT, Mermaid, D2, PlantUML, 3D HTML) and state stores, each its
+  own module.
 - **[API reference](https://pkg.go.dev/github.com/hovsep/fmesh)**
 - **[Flow-Based Programming](https://jpaulm.github.io/fbp/)** by J. Paul Morrison
 
