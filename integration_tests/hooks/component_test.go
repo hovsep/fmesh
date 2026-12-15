@@ -78,7 +78,7 @@ func TestComponentHooks_AfterActivationSeesEveryOutcome(t *testing.T) {
 		{
 			name:     "error",
 			activate: func(context.Context, *component.Component) error { return errors.New("boom") },
-			wantCode: component.ActivationCodeReturnedError,
+			wantCode: component.ActivationCodeFailed,
 		},
 		{
 			name:     "panic",
@@ -212,7 +212,7 @@ func TestComponentHooks_EveryAfterActivationRunsWhenOneFails(t *testing.T) {
 	ar := c.MaybeActivate(context.Background())
 
 	assert.Equal(t, []string{"first", "second"}, log.events)
-	assert.Equal(t, component.ActivationCodeHookFailed, ar.Code())
+	assert.Equal(t, component.ActivationCodeFailed, ar.Code())
 }
 
 func TestComponentHooks_FireForEveryComponentInAMeshRun(t *testing.T) {
@@ -275,4 +275,80 @@ func TestComponentHooks_HookFailureStopsTheMesh(t *testing.T) {
 	// A hook failure is an activation error, so the default strategy stops the run.
 	require.ErrorIs(t, err, fmesh.ErrHitAnErrorOrPanic)
 	assert.Contains(t, err.Error(), "hook says no")
+}
+
+func TestComponentHooks_FailureUnderEachStrategy(t *testing.T) {
+	// A hook error is an activation error and a hook panic is a panic, so each
+	// strategy treats them like the function's own; the run error still says
+	// which hook failed.
+	tests := []struct {
+		name     string
+		strategy fmesh.ErrorHandlingStrategy
+		panics   bool
+		wantErr  error
+	}{
+		{"error stops StopOnFirstErrorOrPanic", fmesh.StopOnFirstErrorOrPanic, false, fmesh.ErrHitAnErrorOrPanic},
+		{"panic stops StopOnFirstErrorOrPanic", fmesh.StopOnFirstErrorOrPanic, true, fmesh.ErrHitAnErrorOrPanic},
+		{"error passes StopOnFirstPanic", fmesh.StopOnFirstPanic, false, nil},
+		{"panic stops StopOnFirstPanic", fmesh.StopOnFirstPanic, true, fmesh.ErrHitAPanic},
+		{"error passes IgnoreAll", fmesh.IgnoreAll, false, nil},
+		{"panic passes IgnoreAll", fmesh.IgnoreAll, true, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := componentWith(t, func(context.Context, *component.Component) error { return nil },
+				func(h *component.Hooks) {
+					h.AfterActivation(func(context.Context, *component.ActivationContext) error {
+						if tt.panics {
+							panic("hook panic")
+						}
+						return errors.New("hook error")
+					})
+				})
+			fm := testutil.MustFMesh("hooked", fmesh.WithErrorHandlingStrategy(tt.strategy))
+			require.NoError(t, fm.AddComponents(c))
+			require.NoError(t, c.InputByName("in").PutSignals(signal.New(1)))
+
+			ri, err := fm.Run(context.Background())
+
+			if tt.wantErr == nil {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, tt.wantErr)
+				hookErr, ok := errors.AsType[*component.HookError](err)
+				require.True(t, ok, "the run error reaches the *HookError")
+				assert.Equal(t, "afterActivation", hookErr.Hook)
+			}
+			ar := ri.Cycles.First().ActivationResults().ByName("processor")
+			require.NotNil(t, ar)
+			wantCode := component.ActivationCodeFailed
+			if tt.panics {
+				wantCode = component.ActivationCodePanicked
+			}
+			assert.Equal(t, wantCode, ar.Code())
+		})
+	}
+}
+
+func TestComponentHooks_FailedAfterActivationEndsAWait(t *testing.T) {
+	// A wait that keeps inputs, followed by a failing AfterActivation hook, is a
+	// failed activation: the drain clears the inputs instead of holding them.
+	activations := 0
+	c := componentWith(t, func(context.Context, *component.Component) error {
+		activations++
+		return component.ErrWaitKeepingInputs
+	}, func(h *component.Hooks) {
+		h.AfterActivation(func(context.Context, *component.ActivationContext) error {
+			return errors.New("hook error")
+		})
+	})
+	fm := testutil.MustFMesh("waiting", fmesh.WithErrorHandlingStrategy(fmesh.IgnoreAll))
+	require.NoError(t, fm.AddComponents(c))
+	require.NoError(t, c.InputByName("in").PutSignals(signal.New(1)))
+
+	_, err := fm.Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, activations, "inputs cleared, so nothing activates it again")
+	assert.False(t, c.InputByName("in").HasSignals())
 }

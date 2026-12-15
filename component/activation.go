@@ -54,7 +54,7 @@ func (c *Component) activate(ctx context.Context) *ActivationResult {
 // result that skips the activation function, or nil.
 func (c *Component) beforeActivation(ctx context.Context) *ActivationResult {
 	if err := triggerRecovering(ctx, c, c.hooks.beforeActivation.Trigger, c); err != nil {
-		result := c.newResult(ActivationCodeHookFailed)
+		result := c.newResult(ActivationCodeFailed)
 		markHookFailed(result, "beforeActivation", err)
 		return result
 	}
@@ -96,11 +96,10 @@ func (c *Component) runActivationFunc(ctx context.Context) (result *ActivationRe
 		}
 		failures = append(failures, fmt.Errorf("component returned an error: %w", failure))
 		if attempt >= c.attempts || !c.shouldRetry(ctx, attempt, err) {
-			return c.newResult(ActivationCodeReturnedError, failures...)
+			return c.newResult(ActivationCodeFailed, failures...)
 		}
 		if restoreErr := c.restoreOutputs(ctx, outputs); restoreErr != nil {
-			return c.newResult(ActivationCodeReturnedError,
-				append(failures, fmt.Errorf("component returned an error: %w", restoreErr))...)
+			return c.newResult(ActivationCodeFailed, append(failures, restoreErr)...)
 		}
 		c.state.restore(state)
 	}
@@ -201,14 +200,16 @@ func (c *Component) panicError(r any) *PanicError {
 	}
 }
 
-// markHookFailed records a failed hook on the result. A panicking hook marks the
-// result Panicked, and a Panicked result stays Panicked, so StopOnFirstPanic
-// always sees the panic.
-func markHookFailed(result *ActivationResult, stage string, err error) {
+// markHookFailed records a failed hook on the result as a *HookError. A hook
+// only escalates the code (to Failed, or Panicked when it panicked) and never
+// drops the errors already there. A Panicked result stays Panicked, so
+// StopOnFirstPanic always sees the panic. A waiting result becomes Failed, so
+// the drain clears its inputs like any failed activation's.
+func markHookFailed(result *ActivationResult, hook string, err error) {
 	if _, panicked := errors.AsType[*PanicError](err); panicked {
 		result.code = ActivationCodePanicked
 	} else if result.Code() != ActivationCodePanicked {
-		result.code = ActivationCodeHookFailed
+		result.code = ActivationCodeFailed
 	}
-	result.activationErrors = append(result.activationErrors, fmt.Errorf("%s hook failed: %w", stage, err))
+	result.activationErrors = append(result.activationErrors, &HookError{Hook: hook, Err: err})
 }

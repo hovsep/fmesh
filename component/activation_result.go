@@ -6,10 +6,11 @@ import "errors"
 type ActivationResult struct {
 	componentName    string
 	code             ActivationResultCode
-	activationErrors []error // the activation function's error plus any hook and state errors
+	activationErrors []error // the activation function's errors plus any *HookError
 }
 
-// ActivationResultCode tells how an activation ended, or why it did not run.
+// ActivationResultCode tells how an activation ended, or why it did not run. It
+// says what happened, not where: a failing hook's error is a *HookError.
 type ActivationResultCode int
 
 func (a ActivationResultCode) String() string {
@@ -20,16 +21,14 @@ func (a ActivationResultCode) String() string {
 		return "Success"
 	case ActivationCodeNoInput:
 		return "No input"
-	case ActivationCodeReturnedError:
-		return "Finished with error"
+	case ActivationCodeFailed:
+		return "Failed"
 	case ActivationCodePanicked:
 		return "Finished with panic"
 	case ActivationCodeWaitingForInputsClear:
 		return "Waiting for input (clear)"
 	case ActivationCodeWaitingForInputsKeep:
 		return "Waiting for input (keep)"
-	case ActivationCodeHookFailed:
-		return "Hook failed"
 	default:
 		return "Unknown code"
 	}
@@ -45,8 +44,9 @@ const (
 	// ActivationCodeNoInput means the component did not activate: it had no input.
 	ActivationCodeNoInput
 
-	// ActivationCodeReturnedError means the activation function returned an error.
-	ActivationCodeReturnedError
+	// ActivationCodeFailed means the activation function returned an error or a
+	// hook failed.
+	ActivationCodeFailed
 
 	// ActivationCodePanicked means the activation function or a hook panicked.
 	ActivationCodePanicked
@@ -58,9 +58,6 @@ const (
 	// ActivationCodeWaitingForInputsKeep means the component waits and keeps its
 	// inputs (ErrWaitKeepingInputs).
 	ActivationCodeWaitingForInputsKeep
-
-	// ActivationCodeHookFailed means an activation hook failed.
-	ActivationCodeHookFailed
 )
 
 // NewActivationResult creates the result of one activation of the named component.
@@ -97,16 +94,9 @@ func (ar *ActivationResult) Code() ActivationResultCode {
 	return ar.code
 }
 
-// IsError returns true when an activation result has an error.
-// Hook failures count as errors so they surface through the
-// error handling strategy.
+// IsError returns true when an activation result failed without a panic.
 func (ar *ActivationResult) IsError() bool {
-	switch ar.code {
-	case ActivationCodeReturnedError, ActivationCodeHookFailed:
-		return len(ar.activationErrors) > 0
-	default:
-		return false
-	}
+	return ar.code == ActivationCodeFailed && len(ar.activationErrors) > 0
 }
 
 // IsPanic returns true when an activation result is derived from panic.

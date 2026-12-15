@@ -71,10 +71,11 @@ through a pipe during the drain, and `context.Background()` when a caller puts t
   escaped panic would kill the process. Each stage (`BeforeActivation`, the function, `AfterActivation`)
   recovers its own panic, so no stage re-runs. A panicking hook re-codes the result to
   `ActivationCodePanicked` with a `*component.PanicError` (so `StopOnFirstPanic` stops on it).
-- **A failing hook poisons the result**: it is re-coded to `ActivationCodeHookFailed` with the hook
-  error attached. A `Panicked` result is never re-coded to `HookFailed`. `HookFailed` counts as an
-  activation error (`IsError()`), so under `StopOnFirstErrorOrPanic` the mesh stops and the error
-  surfaces from `Run`.
+- **A failing hook escalates the result, never erases it**: the code becomes `ActivationCodeFailed`
+  (a `Panicked` result stays `Panicked`) and a `*component.HookError{Hook, Err}` is appended after
+  the function's own errors. Codes say what happened; `HookError` says where. A waiting result
+  becomes `Failed`, so the drain clears its inputs. Under `StopOnFirstErrorOrPanic` the mesh stops
+  and the error surfaces from `Run`.
 - A failing `BeforeActivation` skips the activation function.
 - Behavior added to a component from **outside** (e.g. a plugin) goes through these two hooks.
   `component/compose.go` combinators are for a component composing its own activation function.

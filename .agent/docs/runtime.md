@@ -104,7 +104,7 @@ read by your own goroutine (the same pattern streams history to disk or a store)
 - Only results of ready components are recorded. `NoInput` results are never added to
   `Cycle.ActivationResults()`, so a missing `ByName(name)` entry means "no input that cycle".
   Consumers of `RuntimeInfo` (including hooks) must treat a nil result as not activated. Waiting,
-  error, panic and `HookFailed` results are always recorded. This keeps sparse meshes (pipelines,
+  error and panic results are always recorded. This keeps sparse meshes (pipelines,
   rings) free of noise.
 - The cycle is always added to `RuntimeInfo.Cycles`, even when it failed. It is added after
   `afterCycle` runs, so that hook sees it only as `cc.Cycle`, not as `Cycles.Last()`.
@@ -114,18 +114,19 @@ read by your own goroutine (the same pattern streams history to disk or a store)
 `activate` runs these stages. Each recovers its own panic, so no stage re-runs:
 
 1. `BeforeActivation` hooks. If one fails, the activation function is skipped and the result is
-   `HookFailed`.
+   `Failed`.
 2. The activation function.
 3. `AfterActivation` hooks — run exactly once, whatever happened before.
 
-Result codes (`component/activation_result.go`): `OK`, `NoInput`, `ReturnedError`, `Panicked`,
-`WaitingForInputsClear`, `WaitingForInputsKeep`, `HookFailed`.
+Result codes (`component/activation_result.go`) say what happened, never where: `OK`, `NoInput`,
+`Failed`, `Panicked`, `WaitingForInputsClear`, `WaitingForInputsKeep`. Where = the errors: a hook's
+failure is a `*component.HookError`.
 
 - A panic in the function or a hook is recovered with its stack and becomes a `Panicked` result
   carrying a `*component.PanicError`. A component panic never crashes the mesh; the error strategy
   decides whether the run stops.
 - How hook failures and hook panics re-code the result: [hooks.md](hooks.md).
-- `IsError()` is true for `ReturnedError` and `HookFailed`, so hook
+- `IsError()` is true for `Failed`, so hook
   failures stop the mesh under `StopOnFirstErrorOrPanic` and surface in `Run`'s error.
 
 ## Waiting-for-inputs protocol

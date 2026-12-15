@@ -452,7 +452,7 @@ func TestFMesh_Run(t *testing.T) {
 				mustPutSignals(fm.Components().ByName("c1").InputByName("i1"), signal.New("start"))
 			},
 			wantCycles: []map[string]wantAR{
-				{"c1": {activated: true, code: component.ActivationCodeReturnedError, hasError: true}},
+				{"c1": {activated: true, code: component.ActivationCodeFailed, hasError: true}},
 			},
 			wantErr: true,
 		},
@@ -615,7 +615,7 @@ func TestFMesh_Run(t *testing.T) {
 				// c2 and c4 had no input this cycle, so their NoInput results are not recorded.
 				{
 					"c1": {activated: true, code: component.ActivationCodeOK},
-					"c3": {activated: true, code: component.ActivationCodeReturnedError, hasError: true},
+					"c3": {activated: true, code: component.ActivationCodeFailed, hasError: true},
 				},
 				// Only c2 activated; c1, c3, c4 had no input.
 				{"c2": {activated: true, code: component.ActivationCodeOK}},
@@ -687,7 +687,7 @@ func TestFMesh_Run(t *testing.T) {
 				// c1 and c3 activated, c3 finishes with error; c2, c4, c5 had no input.
 				{
 					"c1": {activated: true, code: component.ActivationCodeOK},
-					"c3": {activated: true, code: component.ActivationCodeReturnedError, hasError: true},
+					"c3": {activated: true, code: component.ActivationCodeFailed, hasError: true},
 				},
 				// Only c2 is activated; c1, c3, c4, c5 had no input.
 				{"c2": {activated: true, code: component.ActivationCodeOK}},
@@ -915,7 +915,7 @@ func TestFMesh_mustStop(t *testing.T) {
 			getFMesh: func() *FMesh {
 				fm := mustNewFMesh("fm", WithErrorHandlingStrategy(StopOnFirstErrorOrPanic), WithUnlimitedCycles())
 				c := cycle.New().AddActivationResults(
-					component.NewActivationResult("c1", component.ActivationCodeReturnedError, errors.New("c1 activation finished with error")),
+					component.NewActivationResult("c1", component.ActivationCodeFailed, errors.New("c1 activation finished with error")),
 				).SetNumber(5)
 				fm.runtimeInfo.Cycles = fm.runtimeInfo.Cycles.Add(c)
 				return fm
