@@ -112,9 +112,10 @@ func main() {
 - **Cancellation and deadlines.** `Run(ctx)` passes the context to every activation function and hook.
 - **Long-running meshes.** The [`feed`](https://github.com/hovsep/fmesh-hub/tree/main/plugins/feed)
   plugin in fmesh-hub delivers signals from a channel into a running mesh, between cycles.
-- **Persistent state.** `component.WithStateStore` keeps a component's `State` in a store, committed after each
-  successful activation and rolled back after a failed one, so a new mesh or process continues
-  where the last one stopped.
+- **Persistent state.** The [`statestore`](https://github.com/hovsep/fmesh-hub/tree/main/plugins/statestore)
+  plugin in fmesh-hub keeps a component's `State` in a store, committed after each successful
+  activation and rolled back after a failed one, so a new mesh or process continues where the
+  last one stopped.
 - **Hooks and plugins.** Add behavior at mesh, cycle, component and port level.
 - **Metadata.** Tag signals, components and ports with string, bool or number values, then filter and route by them.
 - **Run report.** `Run(ctx)` returns a `RuntimeInfo` with the result of every cycle (the last 1000 by default).
@@ -234,8 +235,9 @@ sent before a wait, shared payloads, lost work when one component fails) are lis
 
 - **[Wiki](https://github.com/hovsep/fmesh/wiki)**: full guide. Source is in [`docs/wiki`](docs/wiki); edit it by PR.
 - **[Examples](https://github.com/hovsep/fmesh-examples)**: working programs.
-- **[fmesh-hub](https://github.com/hovsep/fmesh-hub)**: ready-made plugins (profiler, autowire, cron,
-  typecheck), exporters (JSON, YAML, DOT, Mermaid, D2, PlantUML) and state stores, each its own module.
+- **[fmesh-hub](https://github.com/hovsep/fmesh-hub)**: ready-made plugins (profiler, autowire, cron, feed,
+  typecheck, statestore), exporters (JSON, YAML, DOT, Mermaid, D2, PlantUML) and a file state store,
+  each its own module.
 - **[API reference](https://pkg.go.dev/github.com/hovsep/fmesh)**
 - **[Flow-Based Programming](https://jpaulm.github.io/fbp/)** by J. Paul Morrison
 

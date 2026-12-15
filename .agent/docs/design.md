@@ -93,10 +93,7 @@ nothing per instance and render normally in godoc. Two limits:
 - It cannot name its receiver's type as a result. So the `Filter` duplication across the
   collection types needs a self type parameter, not generic methods — it stays hand-written.
 
-**Minimise `reflect`.** Use it only when no alternative exists. The one accepted use is
-`reflect.DeepEqual` in `component/statestore.go` (`unchanged`, `holds`): a key whose encoded bytes
-differ (gob writes maps in iteration order) is decoded and compared, so an unchanged map is neither
-saved again nor re-decoded on rollback. Nothing else uses `reflect`.
+**Minimise `reflect`.** Use it only when no alternative exists. Nothing in fmesh uses it.
 
 ## Package notes
 
@@ -167,9 +164,9 @@ saved again nor re-decoded on rollback. Nothing else uses `reflect`.
   on the empty result is vacuously `true`. So `ByNames("typo").AllHaveSignals()` reports *ready*.
   A helper that takes port names must resolve every name first and report the one it cannot.
 - **`component`**
-  - `State` is a small struct (a `map[string]any` plus a store backend) that persists across cycles
-    and `Run`s; `All()` returns a copy. Store: `WithStateStore`, a component option only
-    ([runtime.md](runtime.md)).
+  - `State` is a small struct around a `map[string]any` that persists across cycles and `Run`s;
+    `All()` returns a copy. It is in memory only: keeping it in a store is the hub `statestore`
+    plugin's job, over the activation hooks ([runtime.md](runtime.md)).
   - Constructor: `component.New(name, opts...) (*Component, error)` with functional options.
   - Ports, three styles: by name (`WithInputs`/`AddInputs`, `WithIndexedInputs("i", 1, 3)` →
     `i1..i3`), one name with port options (`WithInput(name, opts...)`/`AddInput`), or by attaching

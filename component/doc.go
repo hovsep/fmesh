@@ -8,5 +8,5 @@
 //
 // One activation function can be composed from several with [Sequential],
 // [When], [RequireInputs] and [Pipeline]. A component's [State] persists across
-// activations and runs; [WithStateStore] also keeps it in a statestore.Store.
+// activations and runs.
 package component

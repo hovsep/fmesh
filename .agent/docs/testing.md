@@ -4,8 +4,7 @@
 
 - Tests live beside the source, in the same package (`package signal`, not `package signal_test`).
   External `_test` packages are for godoc examples (`*example_test.go`), `docs_test.go`, black-box
-  suites of the public API (`structure_lock_test.go`, `remove_components_test.go`,
-  `statestore_test.go`) and `statestore/statestore_test.go` (it imports `statestoretest`).
+  suites of the public API (`structure_lock_test.go`, `remove_components_test.go`).
 - Table-driven by default; `t.Run` subtests for grouped inline assertions.
 - `require` for preconditions and error checks (stops); `assert` for value checks (continues).
 - No assertion helpers — use `assert`/`require` directly.
