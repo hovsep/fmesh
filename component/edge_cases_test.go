@@ -106,11 +106,10 @@ func TestActivationResultCode_String(t *testing.T) {
 		ActivationCodeUndefined:             "Undefined",
 		ActivationCodeOK:                    "Success",
 		ActivationCodeNoInput:               "No input",
-		ActivationCodeReturnedError:         "Finished with error",
+		ActivationCodeFailed:                "Failed",
 		ActivationCodePanicked:              "Finished with panic",
 		ActivationCodeWaitingForInputsClear: "Waiting for input (clear)",
 		ActivationCodeWaitingForInputsKeep:  "Waiting for input (keep)",
-		ActivationCodeHookFailed:            "Hook failed",
 		ActivationResultCode(99):            "Unknown code",
 	}
 	for code, want := range tests {

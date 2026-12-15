@@ -96,7 +96,7 @@ func TestCycle_HasErrors(t *testing.T) {
 			name: "some components returned errors",
 			cycleResult: New().AddActivationResults(
 				component.NewActivationResult("c1", component.ActivationCodeNoInput),
-				component.NewActivationResult("c2", component.ActivationCodeReturnedError, errors.New("some error")),
+				component.NewActivationResult("c2", component.ActivationCodeFailed, errors.New("some error")),
 				component.NewActivationResult("c3", component.ActivationCodeNoInput),
 			),
 			want: true,
@@ -125,7 +125,7 @@ func TestCycle_HasPanics(t *testing.T) {
 			name: "has activation results, but no one is panic",
 			cycleResult: New().AddActivationResults(
 				component.NewActivationResult("c1", component.ActivationCodeNoInput),
-				component.NewActivationResult("c2", component.ActivationCodeReturnedError, errors.New("some error")),
+				component.NewActivationResult("c2", component.ActivationCodeFailed, errors.New("some error")),
 			),
 			want: false,
 		},
@@ -133,7 +133,7 @@ func TestCycle_HasPanics(t *testing.T) {
 			name: "some components panicked",
 			cycleResult: New().AddActivationResults(
 				component.NewActivationResult("c1", component.ActivationCodeNoInput),
-				component.NewActivationResult("c2", component.ActivationCodeReturnedError, errors.New("some error")),
+				component.NewActivationResult("c2", component.ActivationCodeFailed, errors.New("some error")),
 				component.NewActivationResult("c3", component.ActivationCodeNoInput),
 				component.NewActivationResult("c4", component.ActivationCodePanicked, errors.New("some panic")),
 			),
@@ -188,14 +188,14 @@ func TestCycle_AddActivationResults(t *testing.T) {
 			),
 			args: args{
 				activationResults: []*component.ActivationResult{
-					component.NewActivationResult("c3", component.ActivationCodeReturnedError),
+					component.NewActivationResult("c3", component.ActivationCodeFailed),
 					component.NewActivationResult("c4", component.ActivationCodePanicked),
 				},
 			},
 			wantActivationResults: component.NewActivationResultCollection().Add(
 				component.NewActivationResult("c1", component.ActivationCodeNoInput),
 				component.NewActivationResult("c2", component.ActivationCodeOK),
-				component.NewActivationResult("c3", component.ActivationCodeReturnedError),
+				component.NewActivationResult("c3", component.ActivationCodeFailed),
 				component.NewActivationResult("c4", component.ActivationCodePanicked),
 			),
 		},
@@ -237,7 +237,7 @@ func TestCycle_AllErrorsCombined(t *testing.T) {
 		{
 			name: "single error",
 			cycle: New().AddActivationResults(
-				component.NewActivationResult("c1", component.ActivationCodeReturnedError, err1),
+				component.NewActivationResult("c1", component.ActivationCodeFailed, err1),
 			),
 			wantErr: true,
 			wantMsg: "error 1",
@@ -245,8 +245,8 @@ func TestCycle_AllErrorsCombined(t *testing.T) {
 		{
 			name: "multiple errors",
 			cycle: New().AddActivationResults(
-				component.NewActivationResult("c1", component.ActivationCodeReturnedError, err1),
-				component.NewActivationResult("c2", component.ActivationCodeReturnedError, err2),
+				component.NewActivationResult("c1", component.ActivationCodeFailed, err1),
+				component.NewActivationResult("c2", component.ActivationCodeFailed, err2),
 			),
 			wantErr: true,
 			wantMsg: "error 1",
@@ -317,7 +317,7 @@ func TestCycle_AllErrorsCombined_IsInComponentNameOrder(t *testing.T) {
 	// the same failure reads differently from one run to the next.
 	c := New()
 	for _, name := range []string{"charlie", "alpha", "bravo"} {
-		c.AddActivationResults(component.NewActivationResult(name, component.ActivationCodeReturnedError, errors.New("boom")))
+		c.AddActivationResults(component.NewActivationResult(name, component.ActivationCodeFailed, errors.New("boom")))
 	}
 
 	want := c.AllErrorsCombined().Error()

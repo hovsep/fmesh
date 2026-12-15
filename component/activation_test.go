@@ -181,7 +181,7 @@ func TestComponent_MaybeActivate(t *testing.T) {
 				require.NoError(t, c.InputByName("i1").PutSignals(signal.New(123)))
 				return c
 			},
-			wantActivationResult: NewActivationResult("c1", ActivationCodeReturnedError, errors.New("component returned an error: test error")),
+			wantActivationResult: NewActivationResult("c1", ActivationCodeFailed, errors.New("component returned an error: test error")),
 			loggerAssertions: func(t *testing.T, output []byte) {
 				assert.NotEmpty(t, output)
 				assert.Contains(t, string(output), `msg="This line must be logged" component=c1`)
@@ -219,7 +219,7 @@ func TestComponent_MaybeActivate(t *testing.T) {
 }
 
 func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
-	t.Run("beforeActivation hook fails: ActivationCodeHookFailed, activated, error captured", func(t *testing.T) {
+	t.Run("beforeActivation hook fails: ActivationCodeFailed, activated, error captured", func(t *testing.T) {
 		c, err := New("c1",
 			WithInputs("i1"),
 			WithActivationFunc(func(_ context.Context, this *Component) error { return nil }),
@@ -234,7 +234,7 @@ func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
 
 		result := c.MaybeActivate(context.Background())
 
-		assert.Equal(t, ActivationCodeHookFailed, result.Code())
+		assert.Equal(t, ActivationCodeFailed, result.Code())
 		assert.True(t, result.Activated(), "activated so the drain clears its inputs")
 		require.Error(t, result.Err())
 		require.ErrorContains(t, result.Err(), "before hook error")
@@ -258,13 +258,13 @@ func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
 
 		result := c.MaybeActivate(context.Background())
 
-		assert.Equal(t, ActivationCodeHookFailed, result.Code())
+		assert.Equal(t, ActivationCodeFailed, result.Code())
 		assert.Len(t, result.Errors(), 2)
 		require.ErrorContains(t, result.Err(), "component error")
 		assert.ErrorContains(t, result.Err(), "afterActivation hook error")
 	})
 
-	t.Run("afterActivation hook fails: ActivationCodeHookFailed, error accumulated", func(t *testing.T) {
+	t.Run("afterActivation hook fails: ActivationCodeFailed, error accumulated", func(t *testing.T) {
 		c, err := New("c1",
 			WithInputs("i1"),
 			WithActivationFunc(func(_ context.Context, this *Component) error { return nil }),
@@ -279,11 +279,120 @@ func TestComponent_MaybeActivate_HookFailures(t *testing.T) {
 
 		result := c.MaybeActivate(context.Background())
 
-		assert.Equal(t, ActivationCodeHookFailed, result.Code())
+		assert.Equal(t, ActivationCodeFailed, result.Code())
 		require.Error(t, result.Err())
 		require.ErrorContains(t, result.Err(), "afterActivation hook error")
 		assert.Len(t, result.Errors(), 1)
 	})
+}
+
+func TestComponent_MaybeActivate_HookFailureModes(t *testing.T) {
+	// Every activation outcome against every way a hook fails. The code says
+	// what happened, a *HookError says where, and a hook never erases what the
+	// function itself reported.
+	errAF := errors.New("af failed")
+	outcomes := []struct {
+		name     string
+		af       ActivationFunc
+		wantCode ActivationResultCode // the function's own code, seen by AfterActivation
+		wantErr  func(t *testing.T, err error)
+	}{
+		{"ok", func(context.Context, *Component) error { return nil }, ActivationCodeOK, nil},
+		{"error", func(context.Context, *Component) error { return errAF }, ActivationCodeFailed,
+			func(t *testing.T, err error) { assert.ErrorIs(t, err, errAF) }},
+		{"panic", func(context.Context, *Component) error { panic("af panic") }, ActivationCodePanicked,
+			func(t *testing.T, err error) {
+				_, isHook := errors.AsType[*HookError](err)
+				assert.False(t, isHook)
+				_, isPanic := errors.AsType[*PanicError](err)
+				assert.True(t, isPanic)
+			}},
+		{"wait keeping inputs", func(context.Context, *Component) error { return ErrWaitKeepingInputs },
+			ActivationCodeWaitingForInputsKeep, func(t *testing.T, err error) { assert.ErrorIs(t, err, ErrWaitKeepingInputs) }},
+		{"wait dropping inputs", func(context.Context, *Component) error { return ErrWaitDroppingInputs },
+			ActivationCodeWaitingForInputsClear, func(t *testing.T, err error) { assert.ErrorIs(t, err, ErrWaitDroppingInputs) }},
+	}
+	errHook := errors.New("hook failed")
+	failures := []struct {
+		name  string
+		hook  string
+		panic bool
+	}{
+		{"beforeActivation returns an error", "beforeActivation", false},
+		{"beforeActivation panics", "beforeActivation", true},
+		{"afterActivation returns an error", "afterActivation", false},
+		{"afterActivation panics", "afterActivation", true},
+	}
+
+	for _, o := range outcomes {
+		for _, f := range failures {
+			t.Run(o.name+"/"+f.name, func(t *testing.T) {
+				fail := func() error {
+					if f.panic {
+						panic("hook panic")
+					}
+					return errHook
+				}
+				ran := false
+				var seen ActivationResultCode
+				c := mustNew("c1", WithInputs("i1"), WithActivationFunc(func(ctx context.Context, this *Component) error {
+					ran = true
+					return o.af(ctx, this)
+				}))
+				require.NoError(t, c.SetupHooks(func(h *Hooks) {
+					if f.hook == "beforeActivation" {
+						h.BeforeActivation(func(context.Context, *Component) error { return fail() })
+						return
+					}
+					h.AfterActivation(func(_ context.Context, ac *ActivationContext) error {
+						seen = ac.Result.Code()
+						return fail()
+					})
+				}))
+				require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
+
+				result := c.MaybeActivate(context.Background())
+
+				before := f.hook == "beforeActivation"
+				assert.Equal(t, !before, ran, "a failing beforeActivation skips the function")
+				if !before {
+					assert.Equal(t, o.wantCode, seen, "afterActivation sees the function's own outcome")
+				}
+
+				wantCode := ActivationCodeFailed
+				if f.panic || (!before && o.wantCode == ActivationCodePanicked) {
+					wantCode = ActivationCodePanicked
+				}
+				assert.Equal(t, wantCode, result.Code())
+				assert.True(t, result.Activated())
+				assert.Equal(t, wantCode == ActivationCodeFailed, result.IsError())
+				assert.Equal(t, wantCode == ActivationCodePanicked, result.IsPanic())
+				assert.False(t, result.IsWaiting(), "a failed hook ends the wait")
+				assert.False(t, result.KeepsInputs(), "the drain clears the inputs of a failed activation")
+
+				errs := result.Errors()
+				require.NotEmpty(t, errs)
+				hookErr, ok := errors.AsType[*HookError](errs[len(errs)-1])
+				require.True(t, ok, "the hook's failure is last, as a *HookError")
+				assert.Equal(t, f.hook, hookErr.Hook)
+				require.ErrorContains(t, hookErr, f.hook+" hook failed")
+				if f.panic {
+					_, isPanic := errors.AsType[*PanicError](hookErr)
+					assert.True(t, isPanic)
+				} else {
+					require.ErrorIs(t, hookErr, errHook)
+				}
+
+				fnErrs := errs[:len(errs)-1]
+				if before || o.wantErr == nil {
+					assert.Empty(t, fnErrs)
+					return
+				}
+				require.Len(t, fnErrs, 1, "the function's own error is kept")
+				o.wantErr(t, fnErrs[0])
+			})
+		}
+	}
 }
 
 func TestComponent_MaybeActivate_HookPanics(t *testing.T) {
@@ -402,7 +511,7 @@ func TestComponent_WithRetry(t *testing.T) {
 			attempts:  3,
 			activate:  func(calls *int) ActivationFunc { return fails(3, calls, nil) },
 			wantCalls: 3,
-			wantCode:  ActivationCodeReturnedError,
+			wantCode:  ActivationCodeFailed,
 			wantErrs:  3,
 			wantOut:   []any{3},
 		},
@@ -451,7 +560,7 @@ func TestComponent_WithRetry(t *testing.T) {
 				return ctx
 			},
 			wantCalls: 1,
-			wantCode:  ActivationCodeReturnedError,
+			wantCode:  ActivationCodeFailed,
 			wantErrs:  1,
 			wantOut:   []any{1},
 		},
@@ -459,7 +568,7 @@ func TestComponent_WithRetry(t *testing.T) {
 			name:      "without retry an error fails at once",
 			activate:  func(calls *int) ActivationFunc { return fails(1, calls, nil) },
 			wantCalls: 1,
-			wantCode:  ActivationCodeReturnedError,
+			wantCode:  ActivationCodeFailed,
 			wantErrs:  1,
 			wantOut:   []any{1},
 		},
@@ -545,6 +654,28 @@ func TestComponent_WithRetry(t *testing.T) {
 		require.Equal(t, ActivationCodeOK, result.Code())
 		assert.Equal(t, 1, clears, "one reset between the two attempts")
 		assert.Equal(t, 3, added, "attempt 1 output, the earlier signal put back, attempt 2 output")
+	})
+
+	t.Run("a failing output reset ends the retries as Failed", func(t *testing.T) {
+		// The reset error is the port's own, not labeled as the function's.
+		calls := 0
+		c, err := New("c1", WithInputs("i1"), WithOutputs("o1"), WithRetry(3),
+			WithActivationFunc(fails(3, &calls, nil)))
+		require.NoError(t, err)
+		require.NoError(t, c.OutputByName("o1").SetupHooks(func(h *port.Hooks) {
+			h.OnClear(func(context.Context, *port.ClearContext) error { return errors.New("no reset") })
+		}))
+		require.NoError(t, c.InputByName("i1").PutSignals(signal.New(1)))
+
+		result := c.MaybeActivate(context.Background())
+
+		assert.Equal(t, ActivationCodeFailed, result.Code())
+		assert.True(t, result.IsError())
+		assert.Equal(t, 1, calls, "no attempt after a failed reset")
+		require.Len(t, result.Errors(), 2)
+		require.ErrorIs(t, result.Errors()[0], errBoom)
+		require.ErrorContains(t, result.Errors()[1], `failed to reset output port "o1" between attempts`)
+		assert.NotContains(t, result.Errors()[1].Error(), "component returned an error")
 	})
 
 	t.Run("the output reset hooks get the activation context", func(t *testing.T) {
@@ -700,7 +831,7 @@ func TestComponent_WithRetryIf(t *testing.T) {
 		result, calls := activate(t, context.Background(), 3, failing(&runs), always)
 
 		assert.Equal(t, 3, runs)
-		assert.Equal(t, ActivationCodeReturnedError, result.Code())
+		assert.Equal(t, ActivationCodeFailed, result.Code())
 		assert.Len(t, result.Errors(), 3)
 		require.Len(t, calls, 2)
 		assert.Equal(t, 1, calls[0].attempt)
@@ -716,7 +847,7 @@ func TestComponent_WithRetryIf(t *testing.T) {
 
 		assert.Equal(t, 2, runs)
 		assert.Len(t, calls, 2)
-		assert.Equal(t, ActivationCodeReturnedError, result.Code())
+		assert.Equal(t, ActivationCodeFailed, result.Code())
 		assert.Len(t, result.Errors(), 2, "one error per attempt made")
 	})
 
@@ -801,7 +932,7 @@ func TestComponent_WithRetryIf(t *testing.T) {
 			assert.Equal(t, 2500*time.Millisecond, time.Since(start), "the third wait is cut short")
 			assert.Equal(t, 3, runs)
 			assert.Len(t, calls, 3)
-			assert.Equal(t, ActivationCodeReturnedError, result.Code())
+			assert.Equal(t, ActivationCodeFailed, result.Code())
 			assert.Len(t, result.Errors(), 3)
 		})
 	})
@@ -816,7 +947,7 @@ func TestComponent_WithRetryIf(t *testing.T) {
 
 		assert.Equal(t, 1, runs)
 		assert.Len(t, calls, 1)
-		assert.Equal(t, ActivationCodeReturnedError, result.Code())
+		assert.Equal(t, ActivationCodeFailed, result.Code())
 	})
 
 	t.Run("needs WithRetry with at least 2 attempts", func(t *testing.T) {
