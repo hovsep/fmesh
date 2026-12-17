@@ -1,0 +1,100 @@
+name: Release
+
+# Releases fmesh from main: Actions > Release > Run workflow, version v1.20.0.
+#
+# Before running it, merge the CHANGELOG.md PR that moves [Unreleased] under
+# "## [v1.20.0] — Codename — YYYY-MM-DD". The workflow then
+#   1. checks the version and the changelog (.github/scripts/release-check.sh),
+#   2. runs the CI gate on the commit (ci.yml, without the downstream build),
+#   3. creates the tag and the GitHub release "v1.20.0-Codename", notes taken
+#      from the changelog section plus GitHub's list of merged PRs,
+#   4. asks the module proxy for the version, so `go get` sees it right away,
+#   5. runs the Playground workflow against the release.
+#
+# A tag or release created with GITHUB_TOKEN does not start other workflows,
+# so release-guard.yml (which checks tags pushed by hand) and the release
+# trigger of playground.yml do not fire: step 1 does the guard's checks and
+# step 5 starts the playground run itself.
+#
+# fmesh-hub and fmesh-examples pick the release up through Dependabot, which
+# checks them daily and opens one PR per repo for all fmesh pins.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Plain semver, for example v1.20.0. The codename comes from CHANGELOG.md.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  prepare:
+    name: Check the version and the changelog
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      codename: ${{ steps.check.outputs.codename }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+        run: .github/scripts/release-check.sh "$VERSION" notes.md >>"$GITHUB_OUTPUT"
+
+      - name: Keep the notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: notes.md
+          retention-days: 7
+
+  ci:
+    name: CI
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+    with:
+      skip_downstream: true
+
+  release:
+    name: Tag and publish
+    needs: [prepare, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ inputs.version }}
+      CODENAME: ${{ needs.prepare.outputs.codename }}
+    steps:
+      - name: Fetch the notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      # Runs no repo code: only the gh CLI that ships on the runner. --target
+      # is the commit the checks ran on, even if main moved since.
+      - name: Create the tag and the release
+        run: |
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$VERSION-$CODENAME" --notes-file notes.md --generate-notes --latest
+
+      - name: Warm the module proxy
+        run: |
+          curl -fsS --retry 5 --retry-delay 10 --retry-all-errors \
+            "https://proxy.golang.org/github.com/${GITHUB_REPOSITORY,,}/@v/${VERSION}.info"
+
+      - name: Run the wiki snippets on the Go Playground
+        run: gh workflow run playground.yml --repo "$GITHUB_REPOSITORY" --ref main

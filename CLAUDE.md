@@ -55,6 +55,8 @@ make deps      # go mod tidy
   a wrong tag cannot be undone by deleting it. Codenames go in the GitHub release **title**. The
   module path stays `github.com/hovsep/fmesh`: v2+ would need a `/vN` suffix in `go.mod` and every
   internal import. `.github/workflows/release-guard.yml` enforces both.
+- **Releasing** is the `Release` workflow (`release.yml`, run by hand with the version): it checks the
+  version and CHANGELOG, runs CI, then tags and publishes. Merge the CHANGELOG PR first.
 - Breaking changes go in `CHANGELOG.md` under a `BREAKING` heading, with before/after code.
 
 ## Architecture in one pass
