@@ -17,11 +17,13 @@ Read these before making changes. Do not duplicate or contradict them here.
 - `.agent/docs/workflow.md` — safe editing and renames
 - `docs/wiki/` — user-facing wiki source. `.github/workflows/wiki.yml` overwrites the GitHub wiki
   with it on every push to `main` that changes it. Edit pages here, never in the wiki UI.
+  Its Go blocks are generated from the programs in `docs/snippets/`: edit the program, then
+  `make docs` (testing.md).
 
 ## Commands
 
 ```bash
-make check     # race + lint + fmt-check — the CI gate (CI also builds downstream: downstream.md)
+make check     # race + lint + fmt-check + docs-check — the CI gate (CI also builds downstream: downstream.md)
 make test      # go test ./...
 make race      # go test -race ./...  (run for scheduler/port changes)
 make lint      # golangci-lint run ./...
@@ -32,6 +34,9 @@ make cover     # coverage with -coverpkg=./..., the figure published to GitHub P
 make bench     # benchmarks with -benchmem, no unit tests (benchmarking.md)
 make fuzz      # all 5 fuzz targets (signal, port), 30s each
 make deps      # go mod tidy
+make docs      # regenerate the Go blocks of docs/wiki from the programs in docs/snippets
+make docs-output # rerun the snippet programs and accept their output.txt
+make docs-check # go vet + go test in docs/snippets: stale page, free Go block, unused program, changed output
 ```
 
 - Single test: `go test ./signal/ -run TestSignal_WithMetaMany -v`; single package:
