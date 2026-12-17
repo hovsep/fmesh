@@ -1,0 +1,6 @@
+alpha
+bravo
+charlie
+first
+second
+[first second]

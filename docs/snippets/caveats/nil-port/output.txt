@@ -1,0 +1,2 @@
+true
+f-mesh hit an error or panic and will be stopped, cycle # 1, activation panics: component typo has activation error: panicked: port is nil: InputByName, OutputByName and Collection.ByName return nil for a name no port has

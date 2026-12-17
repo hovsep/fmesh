@@ -1,0 +1,8 @@
+ran 3 cycles
+cycle #1: 2 activation(s), errors=true
+cycle #2: 1 activation(s), errors=false
+cycle #3: 0 activation(s), errors=false
+parse Success false
+validate Failed true
+validate failed: component returned an error: empty record
+component validate has activation error: component returned an error: empty record

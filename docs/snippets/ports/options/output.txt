@@ -1,0 +1,5 @@
+Items to count true
+trace
+<nil>
+onSignalsAdded hook failed: port count wants a positive int, got -1
+2

@@ -1,0 +1,1 @@
+{components:2 ports:2 pipes:1}

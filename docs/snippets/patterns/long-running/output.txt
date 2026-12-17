@@ -1,0 +1,3 @@
+event: login
+event: click
+stopped, error: <nil>

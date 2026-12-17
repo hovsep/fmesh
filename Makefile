@@ -46,7 +46,19 @@ fmt-check:
 	if [ -n "$$unformatted" ]; then echo "These files need gofmt:"; echo "$$unformatted"; exit 1; fi
 
 # What CI runs. Keep the two in step: if this passes locally, CI should pass.
-check: race lint fmt-check
+check: race lint fmt-check docs-check
 
 deps:
 	go mod tidy
+
+# The wiki's Go snippets are programs in docs/snippets (its own module).
+# docs rewrites docs/wiki from them; docs-output also reruns the programs and
+# accepts what they print; docs-check is what CI runs.
+docs:
+	cd docs/snippets && go run ./cmd/docgen
+
+docs-output:
+	cd docs/snippets && go run ./cmd/docgen -update-output
+
+docs-check:
+	cd docs/snippets && go vet ./... && go test ./...

@@ -1,0 +1,6 @@
+cycle 1: d1(Success) d4(Success)
+cycle 2: d2(Success) d5(Success)
+cycle 3: d3(Success) sum(Waiting for input (keep))
+cycle 4: sum(Success)
+cycle 5: nothing activated
+sum: 16

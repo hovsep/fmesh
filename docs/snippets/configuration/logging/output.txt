@@ -1,0 +1,3 @@
+level=INFO msg=seeded mesh=orders orders=2
+level=INFO msg=routing mesh=orders component=router payload=order#1
+level=INFO msg=routing mesh=orders component=router payload=order#2

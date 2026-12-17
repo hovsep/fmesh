@@ -1,0 +1,4 @@
+true
+true true
+cannot remove input port "typo": component "processor" has no such port
+1

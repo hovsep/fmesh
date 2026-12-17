@@ -1,0 +1,2 @@
+cycles: 4
+[GET / GET /HEALTH POST /A POST /B]

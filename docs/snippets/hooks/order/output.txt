@@ -1,0 +1,23 @@
+    OnSignalsAdded a.in
+-- Run
+    OnClear a.out
+BeforeRun
+  BeforeCycle #1
+    BeforeActivation a
+    activation function a
+    OnSignalsAdded a.out
+    AfterActivation a
+  AfterCycle #1
+    OnClear a.in
+    OnSignalsAdded b.in
+    OnSignalsDelivered a.out
+    OnClear a.out
+  BeforeCycle #2
+    BeforeActivation b
+    activation function b
+    AfterActivation b
+  AfterCycle #2
+    OnClear b.in
+  BeforeCycle #3
+  AfterCycle #3
+AfterRun

@@ -1,0 +1,4 @@
+Waiting for input (keep)
+both inputs are there: 2 signals
+Success
+42

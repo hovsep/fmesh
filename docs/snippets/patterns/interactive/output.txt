@@ -1,0 +1,2 @@
+echo: hello
+idle step: wait for the next command

@@ -1,0 +1,2 @@
+component returned an error: bad input
+inputs left: 0

@@ -1,0 +1,3 @@
+high disk full
+normal cpu at 60%
+low nightly backup done

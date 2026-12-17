@@ -1,0 +1,3 @@
+count: 2
+count: 3
+after reset: false

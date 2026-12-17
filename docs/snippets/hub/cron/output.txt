@@ -1,0 +1,8 @@
+snapshot at cycle 1
+sample: 1
+every 2nd cycle: 2
+every 2nd cycle: 4
+sample: 4
+snapshot at cycle 5
+every 2nd cycle: 6
+cycles: 7

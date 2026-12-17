@@ -1,0 +1,2 @@
+published: cpu 12%
+published: mem 40%

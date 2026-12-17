@@ -1,0 +1,6 @@
+true 1 <nil> n/a
+state key "hits" is int, not string
+false true
+false
+20
+map[hits:20]

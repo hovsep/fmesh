@@ -1,0 +1,3 @@
+map[batch:2026-12-17]
+map[source:pipeline]
+true

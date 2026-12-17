@@ -1,0 +1,3 @@
+f-mesh hit an error or panic and will be stopped, cycle # 1, activation panics: component parser has activation error: panicked: runtime error: index out of range [3] with length 2
+parser panicked with: runtime error: index out of range [3] with length 2
+stack trace kept: true

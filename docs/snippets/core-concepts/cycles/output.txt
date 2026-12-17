@@ -1,0 +1,6 @@
+cycle 1: parse
+cycle 2: enrich
+cycle 3: store
+cycle 4: nothing activated, so the mesh stops
+order#1 → parse → enrich → store
+order#2 → parse → enrich → store
