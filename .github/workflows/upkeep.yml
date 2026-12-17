@@ -48,10 +48,13 @@ jobs:
           path: fmesh-examples
           persist-credentials: false
 
+      # Standard library findings depend on the Go that runs the check, so
+      # take the newest patch release, as a user who keeps Go current would.
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
           go-version-file: fmesh/go.mod
+          check-latest: true
           cache-dependency-path: "**/go.sum"
 
       # Pinned, like every tool in CI.
