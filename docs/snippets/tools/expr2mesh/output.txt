@@ -1,0 +1,6 @@
+inputs: [a b c]
+depth: 5
+map[a:1 b:2 c:9] => high
+map[a:1 b:1 c:1] => low
+components: 12
+a % b: runtime error: integer divide by zero (1:4)

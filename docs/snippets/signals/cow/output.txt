@@ -1,0 +1,4 @@
+false
+true
+sensor1
+[processed source]

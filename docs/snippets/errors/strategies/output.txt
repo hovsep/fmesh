@@ -1,0 +1,12 @@
+StopOnFirstErrorOrPanic
+  Run error: f-mesh hit an error or panic and will be stopped, cycle # 1, activation errors: component flaky has activation error: component returned an error: bad input
+  cycles with errors: 1
+  sink got: 0
+StopOnFirstPanic
+  Run error: <nil>
+  cycles with errors: 1
+  sink got: 1
+IgnoreAll
+  Run error: <nil>
+  cycles with errors: 1
+  sink got: 1

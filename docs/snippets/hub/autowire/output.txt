@@ -1,0 +1,3 @@
+2
+heart got tick 1
+lung got tick 1

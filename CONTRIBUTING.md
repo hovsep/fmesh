@@ -46,8 +46,11 @@ New code needs tests. Integration suites live in `integration_tests/<topic>/`.
 The wiki source is in `docs/wiki/`. It is synced to the GitHub wiki on every push to `main`. Edit
 pages there, never in the wiki UI.
 
-Docs are tested: `Example` in `example_test.go` is the README quick start, and `docs_test.go`
-checks that every API name in a Go block exists.
+Every Go snippet in the wiki is a program in `docs/snippets/`: write the program there, mark it
+on the page with `<!-- snippet: path#region output -->` and `<!-- /snippet -->`, and run
+`make docs`. CI builds and runs every program, and the wiki links each one to the Go Playground.
+`Example` in `example_test.go` is the README quick start, and `docs_test.go` checks that every API
+name in a README Go block exists.
 
 ## Pull request guidelines
 

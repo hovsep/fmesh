@@ -1,0 +1,3 @@
+No input
+true 42
+Failed component returned an error: signal payload is string, not int

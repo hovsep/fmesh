@@ -1,0 +1,2 @@
+keeping true true true
+dropping true false true

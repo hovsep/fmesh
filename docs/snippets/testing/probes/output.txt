@@ -1,0 +1,3 @@
+stopped on its own: true
+stays within 15..22: true
+overshoots, then settles at 20: true

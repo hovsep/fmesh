@@ -1,0 +1,5 @@
+pipe result -> consumer.data
+consumer.data got a
+consumer.data got b
+result -> data carried 2 signal(s)
+data cleared 2 signal(s)

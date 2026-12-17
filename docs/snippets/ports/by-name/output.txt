@@ -1,0 +1,6 @@
+in  config true
+in  control true
+in  data true
+out debug true
+out logs true
+out result true

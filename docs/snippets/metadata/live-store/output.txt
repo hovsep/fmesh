@@ -1,0 +1,2 @@
+[layer owner version weight]
+map[criticality:high layer:business-logic]

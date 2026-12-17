@@ -40,15 +40,18 @@ exported API on "own-package test only" grounds; see [downstream.md](downstream.
 
 - `Example` in `example_test.go` is the README quick start and runs in CI. Keep the two in sync —
   change one, change the other.
-- `docs_test.go` scans the ```go blocks in `README.md`, `CONTRIBUTING.md` and `docs/wiki/*.md`:
-  - `TestDocs_ReferenceOnlyExistingAPI` — every qualified reference (`component.X`, `signal.X`, …)
+- Every ```go block in `docs/wiki/*.md` is generated from a program in `docs/snippets/` (its own
+  module, building against this checkout): `<!-- snippet: path#region output -->` markers, with
+  `// docs:start NAME` / `// docs:end NAME` regions in the program. `make docs` rewrites the pages,
+  `make docs-output` refreshes each program's `output.txt`, `make docs-check` (part of `make check`)
+  fails on a stale page, a free ```go block, an unused program or a changed output. Each snippet
+  links to the Go Playground by a content-addressed ID that CI registers (`go run ./cmd/docgen -share`).
+- `docs_test.go` scans the ```go blocks in `README.md` and `CONTRIBUTING.md`:
+  - `TestDocs_ReferenceOnlyExistingAPI`: every qualified reference (`component.X`, `signal.X`, ...)
     names a real exported symbol or method. Also scans `CHANGELOG.md`.
-  - `TestDocs_NoRemovedMethodNames` — rejects a denylist of removed method names, which catches
+  - `TestDocs_NoRemovedMethodNames`: rejects a denylist of removed method names, which catches
     calls on a variable (`c.Meta().AddLabel(...)`). Also scans the Go files of the root and
     first-level packages.
-  - `TestDocs_MethodCallsExistSomewhere` — every `.SomeExported(` call names a method or function
-    defined in this module, or is on a small allowlist of external names (stdlib, fmesh-hub).
-- Not checked: compilation (snippets are fragments with elisions), argument counts, and prose
-  outside Go blocks. Method names count as valid for a package qualifier, because docs shadow
-  package names with variables (`port.Signals()` on a `*Port` named `port`).
+  - `TestDocs_MethodCallsExistSomewhere`: every `.SomeExported(` call names a method or function
+    defined in this module, or is on a small allowlist of stdlib names.
 - `.agent/docs/` is not scanned. Check its snippets against the code by hand.

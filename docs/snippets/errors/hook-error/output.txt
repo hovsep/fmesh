@@ -1,0 +1,3 @@
+Failed
+failed in afterActivation
+afterActivation hook failed: audit log is full

@@ -1,8 +1,10 @@
 // This file keeps the documentation honest about the API.
 //
-// The README's quick start is compiled by Example in example_test.go. The wiki
-// is Markdown that no compiler reads, so a rename leaves it calling API that no
-// longer exists. Three checks catch that:
+// The README's quick start is compiled by Example in example_test.go. Every Go
+// block in the wiki is generated from a program in docs/snippets, which CI
+// builds and runs (see docs/snippets/docs_test.go), so the wiki needs no check
+// here. The rest of the Markdown is read by no compiler, so a rename leaves it
+// calling API that no longer exists. Three checks catch that:
 //
 //   - TestDocs_ReferenceOnlyExistingAPI — every qualified reference in a Go block
 //     (component.X, signal.X, …) must name a real exported symbol.
@@ -103,9 +105,7 @@ func TestDocs_ReferenceOnlyExistingAPI(t *testing.T) {
 		symbols[qualifier] = exportedSymbols(t, dir)
 	}
 
-	files, err := filepath.Glob("docs/wiki/*.md")
-	require.NoError(t, err)
-	files = append(files, "README.md", "CHANGELOG.md", "CONTRIBUTING.md")
+	files := []string{"README.md", "CHANGELOG.md", "CONTRIBUTING.md"}
 
 	type reference struct {
 		file, qualifier, symbol string
@@ -209,9 +209,7 @@ func TestDocs_NoRemovedMethodNames(t *testing.T) {
 		}
 	}
 
-	files, err := filepath.Glob("docs/wiki/*.md")
-	require.NoError(t, err)
-	files = append(files, "README.md", "CONTRIBUTING.md")
+	files := []string{"README.md", "CONTRIBUTING.md"}
 
 	// Go sources too. A removed method cannot appear in compiling code, so any
 	// hit here is necessarily a comment — which is exactly where one survived
@@ -307,16 +305,6 @@ var docsExternalNames = map[string]bool{
 	"Exit": true, "Getenv": true, "WriteFile": true, // os
 	"NewRequestWithContext": true,                                                           // net/http
 	"NewTextHandler":        true, "Debug": true, "InfoContext": true, "ErrorContext": true, // log/slog
-	// the diagram exporters live in fmesh-hub's export module; the wiki shows their entry points
-	"ExportCycles": true, "WithCycles": true,
-	// the exporters and their export.Exporter interface live in fmesh-hub's export module (701)
-	"Export": true, "ExportCycle": true,
-	// the profiler and autowire plugins live in fmesh-hub; the wiki shows their entry points (502)
-	"Report": true, "WithBroadcast": true, "WithBroadcastAs": true, "WithPrefixed": true, "WithRule": true,
-	// the feed plugin lives in fmesh-hub; the long-running recipe uses it (602)
-	"WithChannel": true, "WithBatch": true, "WithReadTimeout": true,
-	// placeholder interface in a teaching snippet (sink.Publish, 602)
-	"Publish": true,
 }
 
 // TestDocs_MethodCallsExistSomewhere is the positive complement of the denylist:
@@ -327,11 +315,9 @@ var docsExternalNames = map[string]bool{
 func TestDocs_MethodCallsExistSomewhere(t *testing.T) {
 	known := moduleDefinedNames(t)
 
-	files, err := filepath.Glob("docs/wiki/*.md")
-	require.NoError(t, err)
 	// CHANGELOG.md is deliberately absent: its fenced blocks show removed API as
 	// "before" migration examples.
-	files = append(files, "README.md", "CONTRIBUTING.md")
+	files := []string{"README.md", "CONTRIBUTING.md"}
 
 	var unknown []string
 	seen := make(map[string]bool)

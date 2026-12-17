@@ -1,0 +1,41 @@
+name: Playground
+
+# The wiki documents main; its "Run in the Go Playground" links build against
+# the latest released fmesh and fmesh-hub modules. This runs every snippet on
+# the playground and compares its output with output.txt, so a release that
+# leaves a snippet broken there shows up. It does not run on every push: between
+# releases, a snippet that uses an unreleased feature fails on the playground
+# by design.
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playground:
+    name: Run the wiki snippets on the Go Playground
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs/snippets
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: docs/snippets/go.mod
+          cache-dependency-path: docs/snippets/go.sum
+
+      - name: Share
+        run: go run ./cmd/docgen -share
+
+      - name: Run on the playground
+        run: go run ./cmd/docgen -playground

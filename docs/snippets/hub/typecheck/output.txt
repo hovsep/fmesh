@@ -1,0 +1,2 @@
+failed to drain: failed to flush outputs of component "producer": failed to flush output port "n": onSignalsAdded hook failed: port consumer.n: signal 1: unexpected payload type: got string, want int
+true false

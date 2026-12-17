@@ -1,0 +1,5 @@
+Success [attempt 3]
+Failed 3
+component returned an error: attempt 1 of 3: connection refused
+component returned an error: attempt 2 of 3: connection refused
+component returned an error: attempt 3 of 3: connection refused

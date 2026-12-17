@@ -1,0 +1,7 @@
+added "worker"
+starting mesh "mesh"
+cycle #1 starts
+cycle #1: 1 activation(s)
+cycle #2 starts
+cycle #2: 0 activation(s)
+mesh "mesh" done

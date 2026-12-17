@@ -1,0 +1,6 @@
+3 <nil>
+0 meta "count" holds int, not int64
+3
+0
+36.6 <nil>
+0 meta "temp" holds main.Celsius, not float64

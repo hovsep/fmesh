@@ -1,0 +1,3 @@
+true
+livelock detected: no progress for 2 consecutive cycles, stopped at cycle #2. Every component that activated is waiting for inputs and no signals moved, so every following cycle would be identical to this one
+  "joiner" is waiting (keeping inputs): empty input ports [b], holding signals on [a]

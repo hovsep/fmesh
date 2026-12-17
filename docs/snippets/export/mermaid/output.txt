@@ -1,0 +1,27 @@
+---
+title: "orders"
+---
+flowchart LR
+  subgraph s1["check"]
+    c2["forwards what it gets"]
+    p3(("in"))
+    p3 --> c2
+    p4(("out"))
+    c2 --> p4
+  end
+  subgraph s5["parse"]
+    c6["forwards what it gets"]
+    p7(("in"))
+    p7 --> c6
+    p8(("out"))
+    c6 --> p8
+  end
+  subgraph s9["store"]
+    c10["forwards what it gets"]
+    p11(("in"))
+    p11 --> c10
+    p12(("out"))
+    c10 --> p12
+  end
+  p4 ==> p11
+  p8 ==> p3

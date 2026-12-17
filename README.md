@@ -168,11 +168,11 @@ _, err := fm.Run(ctx) // errors.Is(err, fmesh.ErrRunCanceled) after cancel()
 
 | Concept | Description |
 |---------|-------------|
-| **[Component](https://github.com/hovsep/fmesh/wiki/301.-Component)** | The main building block. Has inputs, outputs and an activation function. |
-| **[Port](https://github.com/hovsep/fmesh/wiki/302.-Ports)** | An input or output of a component. A component can have any number of them. |
-| **[Pipe](https://github.com/hovsep/fmesh/wiki/303.-Pipes)** | Connects an output port to an input port. |
-| **[Signal](https://github.com/hovsep/fmesh/wiki/201.-Signals)** | A data packet. Carries any payload plus optional metadata. |
-| **[Cycle](https://github.com/hovsep/fmesh/wiki/401.-Scheduling-rules)** | One tick of execution. Every ready component activates. |
+| **[Component](https://github.com/hovsep/fmesh/wiki/Components)** | The main building block. Has inputs, outputs and an activation function. |
+| **[Port](https://github.com/hovsep/fmesh/wiki/Ports)** | An input or output of a component. A component can have any number of them. |
+| **[Pipe](https://github.com/hovsep/fmesh/wiki/Pipes)** | Connects an output port to an input port. |
+| **[Signal](https://github.com/hovsep/fmesh/wiki/Signals)** | A data packet. Carries any payload plus optional metadata. |
+| **[Cycle](https://github.com/hovsep/fmesh/wiki/Running-a-mesh)** | One tick of execution. Every ready component activates. |
 
 ---
 
@@ -199,8 +199,8 @@ pointer; build new signals instead. Run your mesh tests with `-race`.
 **4. Cancellation is cooperative.** `Run(ctx)` stops at the next cycle boundary. Go cannot stop a
 running goroutine, so an activation function that ignores its context blocks the mesh until it returns.
 
-More: [401. Scheduling rules](https://github.com/hovsep/fmesh/wiki/401.-Scheduling-rules) and
-[603. Caveats](https://github.com/hovsep/fmesh/wiki/603.-Caveats).
+More: [Running a mesh](https://github.com/hovsep/fmesh/wiki/Running-a-mesh) and
+[Caveats](https://github.com/hovsep/fmesh/wiki/Caveats).
 
 ---
 
@@ -227,7 +227,7 @@ no work left: the signals it was seeded with, plus what hooks or plugins put on 
 
 For real-time streaming, use a classical FBP system or a message queue. Known trade-offs (outputs
 sent before a wait, shared payloads, lost work when one component fails) are listed in
-[603. Caveats](https://github.com/hovsep/fmesh/wiki/603.-Caveats).
+[Caveats](https://github.com/hovsep/fmesh/wiki/Caveats).
 
 ---
 
