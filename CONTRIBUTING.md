@@ -13,7 +13,7 @@ Contributions of all kinds are welcome: bug reports, docs, examples and code.
 F-Mesh needs Go 1.27+. Common tasks are in the Makefile:
 
 ```bash
-make check   # race + lint + fmt-check: the same gate CI runs
+make check   # race + lint + fmt-check + docs-check: the same gate CI runs
 make test    # go test ./...
 make fix     # golangci-lint run --fix
 make bench   # benchmarks with -benchmem
