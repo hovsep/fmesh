@@ -1,0 +1,120 @@
+name: Upkeep
+
+# Weekly checks over fmesh, fmesh-hub and fmesh-examples that no pull request
+# runs, because what they check changes without a commit:
+#   - govulncheck on every Go module, each from its own go.mod: a new advisory
+#     for a dependency or the Go standard library.
+#   - every link in every Markdown file: a renamed wiki page, a moved repo.
+# When a run fails it opens an issue here (or comments on the open one), so
+# the fix goes through the usual issue flow.
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+  # A change to the checks runs them on its PR.
+  pull_request:
+    paths:
+      - ".github/workflows/upkeep.yml"
+      - ".github/scripts/link-check.py"
+
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    env:
+      GOWORK: "off"
+    steps:
+      - name: Checkout fmesh
+        uses: actions/checkout@v7
+        with:
+          path: fmesh
+          persist-credentials: false
+
+      - name: Checkout fmesh-hub
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-hub
+          path: fmesh-hub
+          persist-credentials: false
+
+      - name: Checkout fmesh-examples
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-examples
+          path: fmesh-examples
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: fmesh/go.mod
+          cache-dependency-path: "**/go.sum"
+
+      # Pinned, like every tool in CI.
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: Check every module
+        run: |
+          status=0
+          for repo in fmesh fmesh-hub fmesh-examples; do
+            for mod in $(git -C "$repo" ls-files -- 'go.mod' '*/go.mod' | xargs -n1 dirname | sort); do
+              echo "::group::$repo/$mod"
+              (cd "$repo/$mod" && govulncheck ./...) || { status=1; echo "::error::govulncheck found issues in $repo/$mod"; }
+              echo "::endgroup::"
+            done
+          done
+          exit $status
+
+  links:
+    name: Links in Markdown
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fmesh
+        uses: actions/checkout@v7
+        with:
+          path: fmesh
+          persist-credentials: false
+
+      - name: Checkout fmesh-hub
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-hub
+          path: fmesh-hub
+          persist-credentials: false
+
+      - name: Checkout fmesh-examples
+        uses: actions/checkout@v7
+        with:
+          repository: hovsep/fmesh-examples
+          path: fmesh-examples
+          persist-credentials: false
+
+      - name: Check
+        run: python3 -I fmesh/.github/scripts/link-check.py fmesh fmesh-hub fmesh-examples
+
+  report:
+    name: Open an issue on failure
+    needs: [vuln, links]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          title="Weekly upkeep failed"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Failed again: $RUN"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --body "The weekly upkeep run failed (govulncheck or Markdown links): $RUN. Close this issue once it is fixed."
+          fi
