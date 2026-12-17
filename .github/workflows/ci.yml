@@ -6,6 +6,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs the same gate on the commit it releases.
+  workflow_call:
+    inputs:
+      skip_downstream:
+        description: Skip the downstream build (it may be red until downstream moves to the release).
+        type: boolean
+        default: false
 
 # Least privilege: every job only reads the checkout. CodeQL flagged the absence
 # of this block, and an unset `permissions` inherits whatever the repo default is.
@@ -115,6 +122,7 @@ jobs:
   # is how that shows up before a release instead of after it.
   downstream:
     name: Build fmesh-hub and fmesh-examples
+    if: ${{ !inputs.skip_downstream }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout fmesh
