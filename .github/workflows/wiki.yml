@@ -2,12 +2,14 @@ name: Sync wiki
 
 # docs/wiki/ is the source of truth; the GitHub wiki is a published mirror.
 # Any change to docs/wiki/ that lands on main overwrites the wiki entirely.
+# docs/snippets/ holds the programs behind its Go snippets (see its docs_test.go).
 
 on:
   push:
     branches: [main]
     paths:
       - "docs/wiki/**"
+      - "docs/snippets/**"
       - ".github/workflows/wiki.yml"
   workflow_dispatch:
 
@@ -21,6 +23,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: docs/snippets/go.mod
+          cache-dependency-path: docs/snippets/go.sum
+
+      # Every snippet links to the Go Playground by a content hash; the
+      # playground serves a hash only once the program was shared.
+      - name: Share the snippets on the Go Playground
+        working-directory: docs/snippets
+        run: go run ./cmd/docgen -share
 
       - name: Clone wiki
         run: git clone "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.wiki.git" /tmp/wiki

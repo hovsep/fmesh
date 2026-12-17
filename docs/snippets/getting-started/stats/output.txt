@@ -1,0 +1,2 @@
+Result: min=4  max=42  sum=108
+Cycles: 4

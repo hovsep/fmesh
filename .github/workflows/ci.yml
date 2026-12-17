@@ -74,6 +74,38 @@ jobs:
       - name: gofmt
         run: make fmt-check
 
+  # Every Go snippet in the wiki is a program in docs/snippets, a module of
+  # its own (it imports fmesh-hub, which fmesh itself must not). The tests
+  # build and run every program, compare its output, and check that each wiki
+  # page shows exactly what the programs hold. See docs/snippets/docs_test.go.
+  docs:
+    name: Build and run the wiki snippets
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs/snippets
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: docs/snippets/go.mod
+          cache-dependency-path: docs/snippets/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      # The wiki links each snippet to the Go Playground by a content hash.
+      # Sharing the programs here makes the links of a PR work before it
+      # merges, and fails if the playground computes a different ID.
+      - name: Share the snippets on the Go Playground
+        run: go run ./cmd/docgen -share
+
+      - name: Test
+        run: go test ./...
+
   # The library's callers live in fmesh-hub and fmesh-examples, so only
   # compiling them shows what a change breaks. A workspace makes every module
   # build against this checkout instead of the fmesh release its go.mod pins.
