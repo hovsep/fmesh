@@ -11,6 +11,177 @@ release title — a suffix in the tag makes Go treat the release as a pre-releas
 
 ## [Unreleased]
 
+## [v1.19.0] — Vayots Dzor — 2026-12-17
+
+The mesh structure is locked while it runs and can be taken apart again, logging moved to
+`log/slog`, ports take plugins, signal groups append in linear time, and the bundled plugins
+moved to [fmesh-hub](https://github.com/hovsep/fmesh-hub).
+
+### BREAKING
+
+**Logging is `log/slog` and silent by default.** `fmesh.WithLogger`, `component.WithLogger`,
+`SetLogger`, `InheritLogger` and `Logger()` take or return a `*slog.Logger`. The default logger
+discards everything (it used to write to stdout). `fmesh.WithDebug`, `(*FMesh).IsDebug` and
+`(*FMesh).LogDebug` are removed: set the handler's level instead.
+
+```go
+// before
+fm, err := fmesh.New("calc", fmesh.WithLogger(log.New(os.Stdout, "", 0)), fmesh.WithDebug(true))
+
+// after
+logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+fm, err := fmesh.New("calc", fmesh.WithLogger(logger))
+```
+
+**The bundled plugins moved to fmesh-hub.** The packages `plugin`, `plugin/profiler` and
+`plugin/autowire` are removed. The plugin API (`fmesh.Plugin`, `component.Plugin`,
+`WithPlugins`) stays in fmesh. `profiler.Plugin` is now `profiler.Profiler`.
+
+```go
+// before
+import "github.com/hovsep/fmesh/plugin/profiler"
+
+// after
+import "github.com/hovsep/fmesh-hub/plugins/profiler" // and .../plugins/autowire
+```
+
+**Owner names replace parent pointers.** `(*Component).ParentMesh`, `SetParentMesh`,
+`(*Port).ParentComponent` and `(*Collection).SetParentComponent` are removed. A port belongs to
+exactly one component and a component to one mesh: attaching an owned port fails with
+`port.ErrAlreadyAttached`, adding a component that is already in a mesh with
+`component.ErrAlreadyInMesh`.
+
+```go
+// before
+meshName := c.ParentMesh().Name()
+compName := p.ParentComponent().Name()
+
+// after
+meshName := c.MeshName()
+compName := p.ComponentName()
+```
+
+**The structure is locked while a mesh runs.** From `BeforeRun` to `AfterRun`, adding or removing
+components or ports, piping, unpiping and `SetupHooks` fail with `ErrStructureLocked`. Change
+the structure before `Run` or after it returns.
+
+**`SetupHooks` returns `error`** on the mesh, components and ports, instead of the receiver.
+`fmesh.WithHooks` and `port.WithHooks` set hooks at construction.
+
+```go
+// before
+_, err := fm.SetupHooks(func(h *fmesh.Hooks) { h.BeforeRun(setup) }).Run(ctx)
+
+// after
+if err := fm.SetupHooks(func(h *fmesh.Hooks) { h.BeforeRun(setup) }); err != nil {
+	return err
+}
+_, err := fm.Run(ctx)
+```
+
+**Pipes are recorded on both ends** and `BeforeRun` validation checks both. `port.Port` is no
+longer comparable.
+
+**Collections always have an owner; selections are read-only.** `component.NewCollection` and
+`port.NewCollection` take `(owner string, locked func() bool)`. `Filter` (components, ports) and
+`ByNames` (ports) return a read-only `*component.Group` or `*port.Group`. `(*Collection).Remove`
+returns `error` instead of the receiver.
+
+```go
+// before
+var selected *port.Collection = c.Inputs().ByNames("a", "b")
+c.Inputs().Remove("a")
+
+// after
+var selected *port.Group = c.Inputs().ByNames("a", "b") // read-only view
+if err := c.Inputs().Remove("a"); err != nil {
+	return err
+}
+```
+
+**`component.State` is a struct, not a map.** No indexing, no `make(State)`, no `range`. Use
+`Get`, `GetOrDefault`, `Set`, `Delete`, `Has` and `All` (`All` returns a copy).
+
+```go
+// before
+n := state["count"].(int)
+state["count"] = n + 1
+
+// after
+n := state.GetOrDefault("count", 0).(int)
+state.Set("count", n+1)
+```
+
+**Activation codes say what happened; `HookError` says where.** `ActivationCodeReturnedError` is
+renamed `ActivationCodeFailed` (`String()` is `"Failed"`). `ActivationCodeHookFailed` is removed:
+a failing hook makes the result `Failed`, or `Panicked` if it panicked, and appends a
+`*component.HookError{Hook, Err}` after the function's own errors. A failing `AfterActivation`
+hook on a waiting result makes it `Failed`, and the drain clears its inputs (before, the code was
+overwritten and the wait lost).
+
+```go
+// before
+if ar.Code() == component.ActivationCodeHookFailed { ... }
+
+// after
+if hookErr, ok := errors.AsType[*component.HookError](ar.Err()); ok {
+	log.Printf("hook %s failed: %v", hookErr.Hook, hookErr.Err)
+}
+```
+
+**Behaviour changes, no API change:**
+
+- `WithRetry` restores `State` between attempts (a shallow copy). A failed attempt's `State`
+  changes no longer leak into the next one.
+- The drain flushes the outputs of components that report "waiting for inputs" (they used to
+  stay on the port). Livelock detection gained a third stall condition for this.
+- Run history keeps the last 1000 cycles by default (it was unlimited). Use
+  `WithCyclesHistoryLimit(n)` or `WithUnlimitedCyclesHistory()` to change it.
+- A concurrent or reentrant `Run` fails with `ErrAlreadyRunning` (it was a data race or a nil
+  panic).
+- `AddIndexedInputs`/`AddIndexedOutputs` and `WithIndexedInputs`/`WithIndexedOutputs` take a
+  variadic `...port.Option`. Calls compile unchanged; function values of the old type do not.
+
+### Added
+
+- Removal API: `(*Port).Unpipe`, `UnpipeAll`, `port.MultiUnpipe`, `MultiUnpipeAll` and the hooks
+  `OnInboundUnpipe`/`OnOutboundUnpipe`; `RemoveInputs`, `RemoveOutputs`, `RemoveIndexedInputs`,
+  `RemoveIndexedOutputs`, `DetachInputPorts`, `DetachOutputPorts`; `(*FMesh).RemoveComponents`
+  with the mesh hook `OnComponentRemoved` and `ComponentRemovedContext`; `port.ErrNotPiped`.
+- Port plugins: `port.Plugin`, `port.WithPlugins`, `(*Port).HasPlugin`. Port options on
+  component port creation: `component.WithInput`/`WithOutput`, `AddInput`/`AddOutput`.
+- `(*Port).PutSignalGroupsContext`: put signals with the caller's context, from cycle hooks and
+  plugins such as hub `plugins/feed`.
+- `component.Group` and `port.Group` read-only selections, `component.HookError`,
+  `fmesh.ErrAlreadyRunning`, `fmesh.ErrStructureLocked`, `component.ErrAlreadyInMesh`,
+  `port.ErrAlreadyAttached`.
+- `(*port.Collection).SignalsCount`, `(*port.Group).AnyHasSignals` and `AllHaveSignals`.
+
+### Moved to fmesh-hub
+
+- Profiler and autowire: `github.com/hovsep/fmesh-hub/plugins/profiler`, `.../plugins/autowire`.
+- Feeding a running mesh: `.../plugins/feed`.
+- Persistent component `State`: `.../plugins/statestore` and `.../plugins/statestore-files`.
+
+### Fixed
+
+- Runtime info is reset even when an `AfterRun` hook panics.
+- Retry's output reset passes the activation context to port hooks (it was
+  `context.Background()`), and a failed reset keeps the port's own error.
+- `cycle.(*Cycle).AllActivatedAreWaiting` skips results that did not activate, as documented.
+
+### Performance
+
+- Appending to a signal group is linear: groups share their backing array and append at the tip,
+  instead of copying on every `With`.
+- Idle components cost less per cycle: input collections count their signals.
+
+### Tooling
+
+- CI builds fmesh-hub and fmesh-examples against every pull request.
+- Test coverage is published to GitHub Pages.
+- `make fuzz` runs all five fuzz targets.
+
 ## [v1.18.0] — Tavush — 2026-10-14
 
 Metadata takes any ordered or bool value, activations run on a worker pool, every container
