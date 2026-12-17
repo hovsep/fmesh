@@ -25,8 +25,7 @@ discards everything (it used to write to stdout). `fmesh.WithDebug`, `(*FMesh).I
 `(*FMesh).LogDebug` are removed: set the handler's level instead.
 
 ```go
-// before
-fm, err := fmesh.New("calc", fmesh.WithLogger(log.New(os.Stdout, "", 0)), fmesh.WithDebug(true))
+// before: fmesh.New("calc", fmesh.WithLogger(log.New(os.Stdout, "", 0)), fmesh.WithDebug(true))
 
 // after
 logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -120,8 +119,7 @@ hook on a waiting result makes it `Failed`, and the drain clears its inputs (bef
 overwritten and the wait lost).
 
 ```go
-// before
-if ar.Code() == component.ActivationCodeHookFailed { ... }
+// before: if ar.Code() == component.ActivationCodeHookFailed { ... }
 
 // after
 if hookErr, ok := errors.AsType[*component.HookError](ar.Err()); ok {
