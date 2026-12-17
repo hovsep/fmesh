@@ -209,8 +209,6 @@ func TestDocs_NoRemovedMethodNames(t *testing.T) {
 		}
 	}
 
-	files := []string{"README.md", "CONTRIBUTING.md"}
-
 	// Go sources too. A removed method cannot appear in compiling code, so any
 	// hit here is necessarily a comment — which is exactly where one survived
 	// undetected in port/collection.go's ForEach example.
@@ -218,7 +216,10 @@ func TestDocs_NoRemovedMethodNames(t *testing.T) {
 	require.NoError(t, err)
 	rootGo, err := filepath.Glob("*.go")
 	require.NoError(t, err)
-	files = append(files, append(goFiles, rootGo...)...)
+	files := make([]string, 0, 2+len(goFiles)+len(rootGo))
+	files = append(files, "README.md", "CONTRIBUTING.md")
+	files = append(files, goFiles...)
+	files = append(files, rootGo...)
 
 	var stale []string
 	for _, file := range files {
