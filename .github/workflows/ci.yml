@@ -60,7 +60,7 @@ jobs:
       # Pinned so a new golangci-lint release cannot turn CI red without a repo
       # change; keep in step with the version developers run locally.
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14.0
 
